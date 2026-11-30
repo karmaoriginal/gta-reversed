@@ -1,0 +1,21 @@
+# Perfil Conan 2 para dependencias GTA67 en Android arm64-v8a.
+# Uso (máquina con NDK): conan install gta67/conanfile.txt -pr:h android-armv8.txt -pr:b default
+# Estado: plantilla NO verificada (sandbox sin NDK ni Conan). Fijar compiler.version
+# al Clang del NDK instalado (p.ej. 17/18 según r26/r27) antes de F11.
+[settings]
+os=Android
+os.api_level=29
+arch=armv8
+compiler=clang
+compiler.version=17
+compiler.libcxx=c++_shared
+compiler.cppstd=20
+build_type=Release
+
+[options]
+# SDL3 solo si ADR futura lo justifica frente a GameActivity/native glue:
+# sdl/*:shared=True
+
+[conf]
+tools.cmake.cmaketoolchain:generator=Ninja
+tools.android:ndk_path=/opt/android-ndk
