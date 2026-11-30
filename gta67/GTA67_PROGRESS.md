@@ -11,7 +11,7 @@
 | F3 | Compatibilidad y recursos | **Hecha** | Lectores TGA/WAV/G67M/G67PAK + `ResourceManager` (caché) + `StreamingManager` (2 workers, eventos). Assets propios generados (`tools/gen_test_assets.py`, 80 KB). 30/30 tests host en verde |
 | F4 | Motor gráfico (GLES3 + lógica verificable host) | **Hecha** | BRDF GGX CPU + 8 shaders GLSL ES 3.0 embebidos, luces (4+2), niebla, día/noche, cámara+frustum, partículas CPU, `Renderer` sobre `IGraphicsDevice` con culling y stats. 37/37 tests host en verde |
 | F5 | Mundo y streaming | **Hecha** | Sectores 128 m, ciudad procedural determinista (splitmix64), ventana de carga Chebyshev sobre `StreamingManager`, hito async vía G67M real, render integrado con culling. 42/42 tests host en verde |
-| F6 | Física y vehículos | Pendiente | — |
+| F6 | Física y vehículos | **Hecha** | AABB (overlap/rayo/esfera), `Body` move&slide a 50 Hz determinista, `Vehicle` arcade (acel/freno/marcha atrás/giro/derrape/colisión), `World::gatherColliders`. 51/51 tests host en verde |
 | F7 | IA | Pendiente | — |
 | F8 | Misiones y gameplay | Pendiente | — |
 | F9 | Interfaz móvil | Pendiente | — |

@@ -14,6 +14,7 @@
 #include "gta67/gfx/material.h"
 #include "gta67/gfx/renderer.h"
 #include "gta67/math/vec.h"
+#include "gta67/phys/collide.h"
 #include "gta67/res/formats.h"
 #include "gta67/res/resources.h"
 #include "gta67/res/streaming.h"
@@ -45,6 +46,9 @@ class World {
   bool hasSector(SectorCoord c) const { return sectors_.count(c) != 0; }
   std::size_t objectCount() const;
   bool landmarkReady() const;
+  // Colisionadores AABB (suelos + edificios) cerca de `center`.
+  void gatherColliders(const math::Vec3f& center, float radius,
+                       std::vector<phys::Aabb>& out) const;
 
  private:
   struct Sector {

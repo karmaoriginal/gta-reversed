@@ -138,6 +138,24 @@ std::size_t World::objectCount() const {
   return n;
 }
 
+void World::gatherColliders(const math::Vec3f& center, float radius,
+                               std::vector<phys::Aabb>& out) const {
+  for (const auto& kv : sectors_) {
+    for (const auto& o : kv.second.objects) {
+      // Transformada = traslación * escala (sin rotación): diagonal = tamaño.
+      const float px = o.transform.m[3], py = o.transform.m[7], pz = o.transform.m[11];
+      const float w = o.transform.m[0], h = o.transform.m[5], d = o.transform.m[10];
+      const float dx = px - center.x, dz = pz - center.z;
+      const float reach = radius + (w > d ? w : d) * 0.5f;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      phys::Aabb b;
+      b.mn = {px - w * 0.5f, py, pz - d * 0.5f};
+      b.mx = {px + w * 0.5f, py + h, pz + d * 0.5f};
+      out.push_back(b);
+    }
+  }
+}
+
 bool World::landmarkReady() const {
   for (const auto& kv : sectors_) {
     const Sector& s = kv.second;
