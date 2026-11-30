@@ -7,6 +7,7 @@ add_library(gta67_platform_android STATIC
   src/android_log.cpp
   src/android_fs.cpp
   src/touch_input.cpp
+  src/gles_device.cpp
   src/android_main.cpp
 )
 target_include_directories(gta67_platform_android PUBLIC

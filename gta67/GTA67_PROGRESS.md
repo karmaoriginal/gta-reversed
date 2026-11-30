@@ -16,7 +16,7 @@
 | F8 | Misiones y gameplay | **Hecha** | `MissionManager` (6 tipos objetivo, límite, eventos), `Player` (a pie relativo-cámara + salto + entrar/salir con flanco), `Vehicle::collided`, `Game` (paso fijo 50 Hz, cámara seguidora, día/noche, contenido muestra: 2 misiones/2 coches/tráfico/peatones). 64/64 tests host en verde |
 | F9 | Interfaz móvil | **Hecha** | Fuente 5x7 propia (48 glifos), `Hud` (lienzo CPU + 1 textura: estado/objetivo/velocidad/minimapa/controles táctiles), `Menu`, `Renderer` con texturas, HUD integrado en `Game`. 70/70 tests host en verde |
 | F10 | Optimización (30 FPS objetivo) | **Hecha** | `setMaxDraws` (HUD exento), LOD por distancia (suelos exentos), HUD a 15 Hz + dirty, `perf-budget.md` (frame 0.024 ms CPU host, escena ref 39 draws/468 tris). 73/73 tests host en verde |
-| F11 | Integración y lanzamiento experimental (APK ARM64) | Pendiente | APK bloqueada en sandbox (sin SDK); ver F11 |
+| F11 | Integración y lanzamiento experimental (APK ARM64) | **Hecha (corte experimental)** | `GlesDevice` EGL/GLES3 unlit (sintaxis OK vs stubs) + `android_main` con `Game`; demo headless guionizada OK (234 m, misión, $250, limpia); `android-build.md` + checklist. APK sin generar (sin SDK en sandbox). 73/73 + demo en verde |
 
 ## Bitácora
 

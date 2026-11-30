@@ -29,7 +29,7 @@ bool Game::init(std::uint32_t width, std::uint32_t height, std::string* err) {
   solidMat_.roughness = 0.85f;
   camera_.setPerspective(65.0f, width / static_cast<float>(height ? height : 1), 0.3f, 1500.0f);
   dayNight_.set(10.0f, 1.0f / 240.0f);  // día completo cada 4 min
-  player_.spawn({64, 2, 100});
+  player_.spawn({2.0f * 128.0f / 3.0f, 2.0f, 95.0f});  // sobre calle (ver contenido)
   bus_.subscribe<MissionPassed>([this](const MissionPassed& e) {
     stats_.money += e.reward;
     stats_.missionsPassed++;
@@ -47,47 +47,72 @@ void Game::shutdown() {
   ready_ = false;
 }
 
+gfx::DrawStats Game::drawStats() const { return renderer_.stats(); }
+
+void Game::resize(std::uint32_t width, std::uint32_t height) {
+  if (!ready_ || width == 0 || height == 0) return;
+  screenW_ = width;
+  screenH_ = height;
+  renderer_.resize(width, height);
+  camera_.setPerspective(65.0f, width / static_cast<float>(height), 0.3f, 1500.0f);
+}
+
 void Game::buildSampleContent() {
-  // Vehículos aparcados cerca del spawn.
+  // Calles garantizadas: los edificios ocupan como máximo el centro de
+  // parcela ±(4 jitter + 13.2 medio lado), así que las líneas x/z en
+  // k*42.67 (tercios de sector) tienen una banda libre de ~8 m en TODOS
+  // los sectores. Spawns, parking, tráfico y objetivos van sobre calles.
+  constexpr float kSt0 = 128.0f / 3.0f;        // 42.67
+  constexpr float kSt1 = 2.0f * 128.0f / 3.0f;  // 85.33
+
+  // Vehículos aparcados sobre la calle x=kSt1.
   phys::Vehicle v1, v2;
-  v1.teleport({70, 0, 100}, 0.0f);
-  v2.teleport({58, 0, 96}, 1.57f);
+  v1.teleport({kSt1, 0, 100}, 0.0f);
+  v2.teleport({kSt1, 0, 112}, 0.0f);
   vehicles_.push_back(v1);
   vehicles_.push_back(v2);
 
-  // Tráfico en loop por las "avenidas" (cada 128 m hay calles).
+  // Tráfico en loop por calles (mismo sentido, lados opuestos).
   using math::Vec3f;
-  traffic_.addCar({32, 0, 192}, 0.0f, {Vec3f{32, 0, 320}, Vec3f{160, 0, 320}, Vec3f{160, 0, 192}},
-                  9.0f);
-  traffic_.addCar({160, 0, 192}, 0.0f, {Vec3f{160, 0, 320}, Vec3f{32, 0, 320}, Vec3f{32, 0, 192}},
-                  9.0f);
+  traffic_.addCar({kSt0, 0, 128 + kSt0}, 0.0f,
+                  {Vec3f{kSt0, 0, 256 + kSt0}, Vec3f{128 + kSt0, 0, 256 + kSt0},
+                   Vec3f{128 + kSt0, 0, 128 + kSt0}, Vec3f{kSt0, 0, 128 + kSt0}},
+                  6.0f);
+  traffic_.addCar({128 + kSt0, 0, 256 + kSt0}, math::kPi,
+                  {Vec3f{128 + kSt0, 0, 128 + kSt0}, Vec3f{kSt0, 0, 128 + kSt0},
+                   Vec3f{kSt0, 0, 256 + kSt0}, Vec3f{128 + kSt0, 0, 256 + kSt0}},
+                  6.0f);
 
-  // Peatones ambiente deambulando.
+  // Peatones ambiente sobre la calle x=kSt0.
   for (int i = 0; i < 6; ++i) {
     actors::Ped p(500u + static_cast<std::uint64_t>(i));
-    p.spawn({40.0f + i * 8.0f, 2.0f, 80.0f + (i % 3) * 10.0f}, 1.8f);
+    p.spawn({kSt0, 2.0f, 60.0f + i * 15.0f}, 1.8f);
     p.wander();
     peds_.push_back(std::move(p));
   }
 
-  // Misión 1: paseo con checkpoints.
+  // Misión 1: paseo con checkpoints (todo sobre calles).
   Mission tour;
   tour.name = "paseo";
   tour.reward = 100;
   tour.objectives = {
-      {ObjectiveType::Reach, {32, 0, 64}, 6.0f, 0.0f, "Ve al parque"},
-      {ObjectiveType::Reach, {96, 0, 64}, 6.0f, 0.0f, "Cruza a la plaza"},
-      {ObjectiveType::Reach, {64, 0, 100}, 6.0f, 0.0f, "Vuelve al inicio"},
+      {ObjectiveType::Reach, {kSt1, 0, 64}, 6.0f, 0.0f, "Ve a la avenida"},
+      {ObjectiveType::Reach, {kSt0, 0, 64}, 6.0f, 0.0f, "Cruza al oeste"},
+      {ObjectiveType::Reach, {kSt1, 0, 100}, 6.0f, 0.0f, "Vuelve al inicio"},
   };
   missions_.add(std::move(tour));
 
-  // Misión 2: conductor contrarreloj.
+  // Misión 2: conductor (destino en intersección calle/borde).
   Mission driver;
   driver.name = "recadero";
   driver.reward = 250;
   driver.objectives = {
       {ObjectiveType::EnterVehicle, {}, 0, 0, "Sube a un coche"},
-      {ObjectiveType::TimedReach, {160, 0, 256}, 8.0f, 60.0f, "Llega al puerto en 60 s"},
+      {ObjectiveType::TimedReach,
+       {128 + kSt0, 0, 256},
+       8.0f,
+       90.0f,
+       "Llega al puerto en 90 s"},
       {ObjectiveType::ExitVehicle, {}, 0, 0, "Baja del coche"},
   };
   missions_.add(std::move(driver));
@@ -155,6 +180,8 @@ void Game::render() {
   if (!ready_) return;
   gfx::FrameParams fp;
   fp.camera = camera_;
+  fp.clearColor = {dayNight_.state().skyBottom.x, dayNight_.state().skyBottom.y,
+                   dayNight_.state().skyBottom.z, 1.0f};
   fp.sun = dayNight_.state().sun;
   fp.ambient = dayNight_.state().ambient;
   fp.skyTop = dayNight_.state().skyTop;

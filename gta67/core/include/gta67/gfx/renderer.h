@@ -81,6 +81,8 @@ class Renderer {
  private:
   hal::IGraphicsDevice* gfx_ = nullptr;
   Camera camera_;
+  math::Vec3f skyTop_{0.3f, 0.5f, 0.9f};
+  math::Vec3f skyBottom_{0.7f, 0.8f, 0.9f};
   math::Mat4f viewProj_;
   std::uint32_t fbW_ = 0, fbH_ = 0;
   std::uint32_t maxDraws_ = 0;

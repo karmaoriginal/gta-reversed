@@ -47,6 +47,7 @@ class Game {
 
   bool init(std::uint32_t width, std::uint32_t height, std::string* err = nullptr);
   void shutdown();
+  void resize(std::uint32_t width, std::uint32_t height);  // rotación/recuperar ventana
 
   // Un frame: dt real (s) + mando; por dentro acumula pasos fijos 50 Hz.
   void frame(float dt, const hal::PadState& pad);
@@ -59,6 +60,8 @@ class Game {
   const actors::Wanted& wanted() const { return wanted_; }
   const gfx::Camera& camera() const { return camera_; }
   const ui::Hud& hud() const { return hud_; }
+  float camHeading() const { return camHeading_; }
+  gfx::DrawStats drawStats() const;
   bool ready() const { return ready_; }
 
  private:

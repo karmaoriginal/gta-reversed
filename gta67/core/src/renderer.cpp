@@ -54,6 +54,8 @@ void Renderer::beginFrame(const FrameParams& params) {
   stats_.reset();
   if (!ready_ || !gfx_) return;
   camera_ = params.camera;
+  skyTop_ = params.skyTop;
+  skyBottom_ = params.skyBottom;
   viewProj_ = camera_.viewProj();
   gfx_->beginFrame();
   const auto& c = params.clearColor;
@@ -112,13 +114,19 @@ bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
 bool Renderer::drawSky() {
   if (!inFrame_) return false;
   if (overBudget()) return true;
-  // Triángulo fullscreen en NDC (z=0.99999, w=1): el backend lo pinta con
-  // el degradado; aquí se emite la geometría con el color inferior.
+  // Triángulo fullscreen en NDC con degradado por vértice (cenit/horizonte):
+  // funciona en cualquier backend (incl. unlit), sin magia del driver.
   static const float kPos[9] = {-1, -1, 0.99999f, 3, -1, 0.99999f, -1, 3, 0.99999f};
   static const float kUv[6] = {0, 0, 2, 0, 0, 2};
   static const std::uint32_t kIdx[3] = {0, 1, 2};
-  static const std::uint8_t kCol[12] = {255, 255, 255, 255, 255, 255,
-                                        255, 255, 255, 255, 255, 255};
+  const auto q = [](float v) -> std::uint8_t {
+    return static_cast<std::uint8_t>(math::clampf(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+  };
+  const std::uint8_t kCol[12] = {
+      q(skyBottom_.x), q(skyBottom_.y), q(skyBottom_.z), 255,  // abajo-izq
+      q(skyBottom_.x), q(skyBottom_.y), q(skyBottom_.z), 255,  // abajo-der
+      q(skyTop_.x),    q(skyTop_.y),    q(skyTop_.z),    255,  // arriba
+  };
   const math::Mat4f ident = math::Mat4f::identity();
   gfx_->drawIndexed({kPos, 9}, {kUv, 6}, {kCol, 12}, {kIdx, 3}, hal::kInvalidTexture, ident);
   ++stats_.draws;

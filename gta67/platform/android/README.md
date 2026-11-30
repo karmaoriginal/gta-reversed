@@ -13,8 +13,15 @@ Solo compila con NDK (`__ANDROID__`). Nada de este directorio se usa en host.
 - `android_main.cpp`: bucle `native_app_glue` + ciclo de vida + core.
 - `jni_bridge.cpp`: `JNI_OnLoad` + nativos reservados (F9/GameActivity).
 
-Pendiente (fases): EGL/GLES3 device (F4), audio Oboe/AAudio (F3/F7-perf),
-vídeo MediaCodec (F8), mapeo táctil completo + gamepad (F9).
+F11: `GlesDevice` (EGL + GLES3 unlit, no-ops sin surface) y `android_main`
+con `Game` completo integrados. Sintaxis de `gles_device.cpp` verificada
+en host contra `stubs/`; `android_main` y el APK exigen NDK + dispositivo
+(ver `docs/gta67/android-build.md`).
 
-Estado: código escrito contra APIs NDK estables, **compilación no verificada**
-(sandbox sin NDK). Primera compilación real requerida antes de F11.
+Pendiente futuro: PBR GPU (shaders.h + Frame UBO), audio Oboe/AAudio,
+vídeo MediaCodec, gamepad.
+
+Estado: código escrito contra APIs NDK estables, **APK no generada**
+(sandbox sin SDK/NDK). Primera compilación real requerida en máquina
+con Android SDK.
+

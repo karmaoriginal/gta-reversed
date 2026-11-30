@@ -8,6 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(GTA67_BUILD_TESTS "Build host unit tests" ON)
+option(GTA67_BUILD_DEMO "Build headless integration demo" ON)
 option(GTA67_WARNINGS_AS_ERRORS "Treat warnings as errors (core only)" OFF)
 
 if(NOT CMAKE_BUILD_TYPE)
@@ -25,4 +26,8 @@ add_subdirectory(platform/host_stub)
 if(GTA67_BUILD_TESTS)
   enable_testing()
   add_subdirectory(core/tests)
+endif()
+
+if(GTA67_BUILD_DEMO)
+  add_subdirectory(demo)
 endif()
