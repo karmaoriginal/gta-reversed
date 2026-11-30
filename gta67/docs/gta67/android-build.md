@@ -50,14 +50,15 @@ y enlaza `EGL`, `GLESv3`, `aaudio`, `log`, `android`.
 
 ## 5. Estado de verificación honesto
 
-| Pieza                              | Estado host | En dispositivo |
-|------------------------------------|-------------|----------------|
-| core + Game + demo headless        | ✅ 97/97 + demo OK | igual código |
-| `gles_device.cpp` (lit PBR+unlit)  | ✅ `-c` contra stubs | ⚠️ sin probar |
-| `aaudio_device.cpp` (PCM I16)      | ✅ `-c` contra stubs | ⚠️ sin probar |
-| mixer/synth/WAV (mismo código)     | ✅ 20 tests + WAV real | igual código |
-| `android_main.cpp` (glue/Looper)   | ❌ exige NDK | ⚠️ sin probar |
-| Gradle/APK/arm64                   | ❌ sin SDK en sandbox | ⚠️ sin probar |
+| Pieza                              | Estado host | CI / dispositivo |
+|------------------------------------|-------------|------------------|
+| core + Game + demo headless        | ✅ 97/97 + demo OK | ✅ `gta67-host` |
+| `gles_device.cpp` (lit PBR+unlit)  | ✅ `-c` contra stubs | ✅ compila NDK |
+| `aaudio_device.cpp` (PCM I16)      | ✅ `-c` contra stubs | ✅ compila NDK |
+| mixer/synth/WAV (mismo código)     | ✅ 20 tests + WAV real | ✅ `gta67-host` |
+| `android_main.cpp` (glue/Looper)   | ❌ exige NDK | ✅ compila NDK |
+| Gradle/APK arm64 (`gta67-android`) | ❌ sin SDK en sandbox | ✅ APK 2.5 MB |
+| Ejecución en dispositivo           | — | ⚠️ sin probar |
 
 ## 6. Limitaciones conocidas del corte experimental
 
