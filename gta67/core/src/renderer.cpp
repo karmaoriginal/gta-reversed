@@ -57,6 +57,29 @@ void Renderer::beginFrame(const FrameParams& params) {
   skyTop_ = params.skyTop;
   skyBottom_ = params.skyBottom;
   viewProj_ = camera_.viewProj();
+  hal::FrameState fs;
+  fs.viewProj = viewProj_;
+  fs.view = camera_.view();
+  fs.cameraPos = camera_.position();
+  fs.sunDir = params.sun.direction;
+  fs.sunColor = params.sun.color * params.sun.intensity;
+  fs.ambient = params.ambient;
+  fs.fogColor = params.fog.color;
+  fs.fogStart = params.fog.start;
+  fs.fogEnd = params.fog.end;
+  fs.fogDensity = params.fog.density;
+  fs.fogMode = static_cast<std::uint8_t>(params.fog.mode);
+  fs.skyTop = params.skyTop;
+  fs.skyBottom = params.skyBottom;
+  fs.pointCount = 0;
+  for (const auto& pl : params.pointLights) {
+    if (fs.pointCount >= 4) break;
+    hal::FramePointLight& d = fs.points[fs.pointCount++];
+    d.pos = pl.position;
+    d.color = pl.color * pl.intensity;
+    d.range = pl.range;
+  }
+  gfx_->setFrameState(fs);
   gfx_->beginFrame();
   const auto& c = params.clearColor;
   gfx_->clear(c.x, c.y, c.z, c.w);
@@ -84,6 +107,7 @@ bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
   if (mesh.indices.empty() || mesh.positions.empty()) return false;
   const std::size_t verts = mesh.positions.size() / 3;
   if (mesh.uvs.size() != verts * 2) return false;
+  if (!mat.unlit && mesh.normals.size() != verts * 3) return false;  // Lit exige normales
   if (boundRadius > 0) {
     // Row-major + columna-vector: traslación en columna 3.
     const math::Vec3f center{model.m[3], model.m[7], model.m[11]};
@@ -104,8 +128,14 @@ bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
     colorScratch_[i * 4 + 3] = q(mat.albedo.w);
   }
   const math::Mat4f mvp = viewProj_ * model;
-  gfx_->drawIndexed(mesh.positions, mesh.uvs, colorScratch_, mesh.indices,
-                    hal::kInvalidTexture, mvp);
+  hal::MaterialState ms;
+  ms.albedo = mat.albedo;
+  ms.emissive = mat.emissive;
+  ms.metallic = mat.metallic;
+  ms.roughness = mat.roughness;
+  gfx_->drawIndexed(mesh.positions, mesh.normals, mesh.uvs, colorScratch_, mesh.indices,
+                    hal::kInvalidTexture, mvp, ms,
+                    mat.unlit ? hal::DrawMode::Unlit : hal::DrawMode::Lit);
   ++stats_.draws;
   stats_.triangles += static_cast<std::uint32_t>(mesh.indices.size() / 3);
   return true;
@@ -128,7 +158,8 @@ bool Renderer::drawSky() {
       q(skyTop_.x),    q(skyTop_.y),    q(skyTop_.z),    255,  // arriba
   };
   const math::Mat4f ident = math::Mat4f::identity();
-  gfx_->drawIndexed({kPos, 9}, {kUv, 6}, {kCol, 12}, {kIdx, 3}, hal::kInvalidTexture, ident);
+  gfx_->drawIndexed({kPos, 9}, {}, {kUv, 6}, {kCol, 12}, {kIdx, 3}, hal::kInvalidTexture,
+                    ident, hal::MaterialState{}, hal::DrawMode::Unlit);
   ++stats_.draws;
   ++stats_.triangles;
   return true;
@@ -181,8 +212,9 @@ bool Renderer::drawParticles(const ParticlePool& pool) {
     idxScratch_[i * 6 + 4] = b + 2;
     idxScratch_[i * 6 + 5] = b + 3;
   }
-  gfx_->drawIndexed(vertScratch_, uvScratch_, colorScratch_, idxScratch_,
-                    hal::kInvalidTexture, viewProj_);
+  gfx_->drawIndexed(vertScratch_, {}, uvScratch_, colorScratch_, idxScratch_,
+                    hal::kInvalidTexture, viewProj_, hal::MaterialState{},
+                    hal::DrawMode::Unlit);
   ++stats_.draws;
   stats_.triangles += static_cast<std::uint32_t>(parts.size() * 2);
   return true;
@@ -207,7 +239,8 @@ bool Renderer::drawQuad2D(float x, float y, float w, float h, std::uint32_t rgba
     col[k * 4 + 3] = static_cast<std::uint8_t>(rgba & 0xFF);
   }
   const math::Mat4f ident = math::Mat4f::identity();
-  gfx_->drawIndexed({pos, 12}, {uv, 8}, {col, 16}, {idx, 6}, hal::kInvalidTexture, ident);
+  gfx_->drawIndexed({pos, 12}, {}, {uv, 8}, {col, 16}, {idx, 6}, hal::kInvalidTexture,
+                    ident, hal::MaterialState{}, hal::DrawMode::Unlit);
   ++stats_.draws;
   stats_.triangles += 2;
   return true;
@@ -236,7 +269,8 @@ bool Renderer::drawTexturedQuad2D(hal::TextureId tex, float x, float y, float w,
   static const std::uint8_t kWhite[16] = {255, 255, 255, 255, 255, 255, 255, 255,
                                           255, 255, 255, 255, 255, 255, 255, 255};
   const math::Mat4f ident = math::Mat4f::identity();
-  gfx_->drawIndexed({pos, 12}, {uv, 8}, {kWhite, 16}, {idx, 6}, tex, ident);
+  gfx_->drawIndexed({pos, 12}, {}, {uv, 8}, {kWhite, 16}, {idx, 6}, tex, ident,
+                    hal::MaterialState{}, hal::DrawMode::Unlit);
   ++stats_.draws;
   stats_.triangles += 2;
   return true;

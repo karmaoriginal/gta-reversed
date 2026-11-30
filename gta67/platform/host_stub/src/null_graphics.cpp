@@ -30,21 +30,28 @@ hal::TextureId NullGraphics::createTexture2D(std::uint32_t w, std::uint32_t h,
 
 void NullGraphics::destroyTexture(hal::TextureId t) { textures_.erase(t); }
 
-void NullGraphics::drawIndexed(std::span<const float> positions3, std::span<const float> uvs,
+void NullGraphics::drawIndexed(std::span<const float> positions3,
+                               std::span<const float> normals3, std::span<const float> uvs,
                                std::span<const std::uint8_t> colors4,
                                std::span<const std::uint32_t> indices, hal::TextureId tex,
-                               const math::Mat4f& mvp) {
+                               const math::Mat4f& mvp, const hal::MaterialState& material,
+                               hal::DrawMode mode) {
   (void)mvp;
   if (!initialized_) {
     setLastError(kErrGraphics + 1, "draw before init");
     return;
   }
+  const bool normalsOk =
+      normals3.empty() ? mode == hal::DrawMode::Unlit
+                       : (normals3.size() % 3 == 0 && normals3.size() == positions3.size());
   if (positions3.size() % 3 != 0 || uvs.size() % 2 != 0 || colors4.size() % 4 != 0 ||
       indices.size() % 3 != 0 || positions3.size() / 3 != uvs.size() / 2 ||
-      positions3.size() / 3 != colors4.size() / 4) {
+      positions3.size() / 3 != colors4.size() / 4 || !normalsOk) {
     setLastError(kErrGraphics + 2, "drawIndexed: inconsistent vertex spans");
     return;
   }
+  lastMode_ = mode;
+  lastMaterial_ = material;
   if (tex != 0 && !textures_.count(tex)) {
     setLastError(kErrGraphics + 3, "drawIndexed: unknown texture");
     return;

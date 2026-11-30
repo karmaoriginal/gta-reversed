@@ -2,6 +2,8 @@
 #include "mini_test.h"
 
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 
 #include "gta67/gfx/camera.h"
 #include "gta67/gfx/lights.h"
@@ -9,6 +11,7 @@
 #include "gta67/gfx/particles.h"
 #include "gta67/gfx/renderer.h"
 #include "gta67/gfx/shaders.h"
+#include "gta67/gfx/uniform_pack.h"
 #include "gta67/platform/host/null_graphics.h"
 #include "gta67/res/formats.h"
 
@@ -149,4 +152,106 @@ TEST(Gfx, Renderer) {
   EXPECT_FALSE(r.drawSky());
   r.shutdown();
   EXPECT_FALSE(r.ready());
+}
+
+namespace {
+float readF32(const std::uint8_t* base, std::size_t off) {
+  float v = 0;
+  std::memcpy(&v, base + off, 4);
+  return v;
+}
+}  // namespace
+
+TEST(Gfx, FramePack) {
+  gta67::hal::FrameState fs;
+  fs.cameraPos = {1, 2, 3};
+  fs.sunDir = {0, -1, 0};
+  fs.sunColor = {4, 5, 6};
+  fs.fogStart = 10;
+  fs.fogEnd = 20;
+  fs.fogDensity = 0.5f;
+  fs.fogMode = 1;
+  fs.viewProj = gta67::math::Mat4f::translation({5, 6, 7});
+  fs.points[0] = {{11, 0, 0}, {0, 12, 0}, 13};
+  fs.points[1] = {{0, 0, 14}, {0, 0, 15}, 16};
+  fs.pointCount = 2;
+
+  std::uint8_t fbo[gta67::gfx::kFrameUboSize];
+  gta67::gfx::packFrameUbo(fs, fbo);
+  EXPECT_FLOAT_EQ(readF32(fbo, 128), 1.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 132), 2.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 136), 3.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 160), 4.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 208), 10.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 212), 20.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 216), 0.5f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 220), 1.0f);
+  // Matriz traspuesta a column-major: tx está en (col 3, row 0) = offset 48.
+  EXPECT_FLOAT_EQ(readF32(fbo, 48), 5.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 52), 6.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 56), 7.0f);
+  EXPECT_FLOAT_EQ(readF32(fbo, 0), 1.0f);  // (0,0)
+
+  std::uint8_t pbo[gta67::gfx::kPointsUboSize];
+  gta67::gfx::packPointsUbo(fs, pbo);
+  EXPECT_FLOAT_EQ(readF32(pbo, 0), 11.0f);
+  EXPECT_FLOAT_EQ(readF32(pbo, 20), 12.0f);
+  EXPECT_FLOAT_EQ(readF32(pbo, 32), 13.0f);
+  EXPECT_FLOAT_EQ(readF32(pbo, 48 + 8), 14.0f);
+  EXPECT_FLOAT_EQ(readF32(pbo, 48 + 16 + 8), 15.0f);
+  EXPECT_FLOAT_EQ(readF32(pbo, 48 + 32), 16.0f);
+  std::int32_t count = 0;
+  std::memcpy(&count, pbo + 192, 4);
+  EXPECT_EQ(count, 2);
+
+  std::uint8_t obo[gta67::gfx::kObjectUboSize];
+  gta67::gfx::packObjectUbo(gta67::math::Mat4f::translation({9, 0, 0}), obo);
+  EXPECT_FLOAT_EQ(readF32(obo, 48), 9.0f);
+  EXPECT_FLOAT_EQ(readF32(obo, 64), 1.0f);    // normal (0,0)
+  EXPECT_FLOAT_EQ(readF32(obo, 84), 1.0f);    // normal (1,1)
+  EXPECT_FLOAT_EQ(readF32(obo, 104), 1.0f);   // normal (2,2)
+  EXPECT_FLOAT_EQ(readF32(obo, 68), 0.0f);    // normal (1,0)
+}
+
+TEST(Gfx, ModeRouting) {
+  gta67::platform::NullGraphics null;
+  gta67::gfx::Renderer r(&null);
+  EXPECT_TRUE(r.init(320, 240));
+  gta67::gfx::FrameParams fp;
+  fp.camera.setPerspective(60.0f, 1.0f, 0.1f, 100.0f);
+  fp.camera.lookAt({0, 0, 5}, {0, 0, 0}, {0, 1, 0});
+  fp.sun.color = {1, 0.5f, 0.25f};
+  fp.sun.intensity = 2.0f;
+  fp.fog.mode = gta67::gfx::FogMode::Linear;
+  for (int i = 0; i < 5; ++i) fp.pointLights.push_back(gta67::gfx::PointLight{});
+  r.beginFrame(fp);
+  EXPECT_FLOAT_EQ(null.lastFrame().sunColor.x, 2.0f);
+  EXPECT_FLOAT_EQ(null.lastFrame().sunColor.y, 1.0f);
+  EXPECT_EQ(null.lastFrame().fogMode, 1);
+  EXPECT_EQ(null.lastFrame().pointCount, 4);  // recorte a 4
+
+  gta67::res::MeshData tri;
+  tri.positions = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+  tri.normals = {0, 0, 1, 0, 0, 1, 0, 0, 1};
+  tri.uvs = {0, 0, 1, 0, 0, 1};
+  tri.indices = {0, 1, 2};
+  const auto ident = gta67::math::Mat4f::identity();
+  gta67::gfx::Material lit;
+  lit.albedo = {0.5f, 0.5f, 0.5f, 1.0f};
+  lit.metallic = 0.7f;
+  EXPECT_TRUE(r.drawMesh(tri, lit, ident));
+  EXPECT_TRUE(null.lastMode() == gta67::hal::DrawMode::Lit);
+  EXPECT_FLOAT_EQ(null.lastMaterial().metallic, 0.7f);
+  gta67::gfx::Material unl;
+  unl.unlit = true;
+  EXPECT_TRUE(r.drawMesh(tri, unl, ident));
+  EXPECT_TRUE(null.lastMode() == gta67::hal::DrawMode::Unlit);
+  EXPECT_TRUE(r.drawQuad2D(0, 0, 5, 5, 0xFFFFFFFFu));
+  EXPECT_TRUE(null.lastMode() == gta67::hal::DrawMode::Unlit);
+  // Lit sin normales: rechazado.
+  gta67::res::MeshData nonrm = tri;
+  nonrm.normals.clear();
+  EXPECT_FALSE(r.drawMesh(nonrm, lit, ident));
+  r.endFrame();
+  r.shutdown();
 }

@@ -83,17 +83,31 @@ TEST(Platform, NullGraphicsValidates) {
 
   g.beginFrame();
   const float pos[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+  const float nrm[9] = {0, 0, 1, 0, 0, 1, 0, 0, 1};
   const float uv[6] = {0, 0, 1, 0, 0, 1};
   const std::uint8_t col[12] = {};
   const std::uint32_t idx[3] = {0, 1, 2};
-  g.drawIndexed({pos, 9}, {uv, 6}, {col, 12}, {idx, 3}, tex, Mat4f::identity());
+  const gta67::hal::MaterialState ms;
+  g.drawIndexed({pos, 9}, {nrm, 9}, {uv, 6}, {col, 12}, {idx, 3}, tex, Mat4f::identity(),
+                ms, gta67::hal::DrawMode::Lit);
   EXPECT_EQ(g.stats().drawCalls, 1u);
   EXPECT_EQ(g.stats().triangles, 1u);
+  EXPECT_TRUE(g.lastMode() == gta67::hal::DrawMode::Lit);
   // Dibujo inválido: no cuenta y registra error.
-  g.drawIndexed({pos, 9}, {uv, 4}, {col, 12}, {idx, 3}, tex, Mat4f::identity());
+  g.drawIndexed({pos, 9}, {nrm, 9}, {uv, 4}, {col, 12}, {idx, 3}, tex, Mat4f::identity(),
+                ms, gta67::hal::DrawMode::Lit);
   EXPECT_EQ(g.stats().drawCalls, 1u);
   EXPECT_TRUE(gta67::hasLastError());
   gta67::clearLastError();
+  // Lit sin normales: error; Unlit sin normales: ok.
+  g.drawIndexed({pos, 9}, {}, {uv, 6}, {col, 12}, {idx, 3}, tex, Mat4f::identity(), ms,
+                gta67::hal::DrawMode::Lit);
+  EXPECT_TRUE(gta67::hasLastError());
+  gta67::clearLastError();
+  g.drawIndexed({pos, 9}, {}, {uv, 6}, {col, 12}, {idx, 3}, tex, Mat4f::identity(), ms,
+                gta67::hal::DrawMode::Unlit);
+  EXPECT_EQ(g.stats().drawCalls, 2u);
+  EXPECT_TRUE(g.lastMode() == gta67::hal::DrawMode::Unlit);
   g.endFrame();
   EXPECT_EQ(g.frames(), 1u);
   g.shutdown();
