@@ -1,4 +1,6 @@
-// Backend GLES3 + EGL. Ver gles_device.h (corte experimental: unlit).
+// Backend GLES3 + EGL. Ver gles_device.h.
+// Lit: mesh+pbr de gfx::shaders + UBOs Frame(0)/Points(1)/Object(2).
+// Unlit: unlit de gfx::shaders (MVP implícito: uModel recuperado + frame).
 
 #if !defined(__ANDROID__) && !defined(GTA67_HOST_GLES_CHECK)
 #error "gles_device.cpp solo compila en Android (NDK) o con GTA67_HOST_GLES_CHECK"
@@ -10,40 +12,11 @@
 #include <vector>
 
 #include "gta67/core/log.h"
+#include "gta67/gfx/shaders.h"
+#include "gta67/gfx/uniform_pack.h"
 
 namespace gta67 {
 namespace platform {
-namespace {
-
-// Unlit mínimo: mismas locations que shaders.h (aPos 0, aUV 2, aColor 3).
-constexpr const char* kVert = R"GLSL(
-#version 300 es
-layout(location = 0) in vec3 aPos;
-layout(location = 2) in vec2 aUV;
-layout(location = 3) in vec4 aColor;
-uniform mat4 uMVP;
-out vec2 vUV;
-out vec4 vColor;
-void main() {
-  vUV = aUV;
-  vColor = aColor;
-  gl_Position = uMVP * vec4(aPos, 1.0);
-}
-)GLSL";
-
-constexpr const char* kFrag = R"GLSL(
-#version 300 es
-precision mediump float;
-in vec2 vUV;
-in vec4 vColor;
-uniform sampler2D uTex;
-out vec4 oColor;
-void main() {
-  oColor = texture(uTex, vUV) * vColor;
-}
-)GLSL";
-
-}  // namespace
 
 GlesDevice::GlesDevice() = default;
 
@@ -64,10 +37,10 @@ bool GlesDevice::init(std::uint32_t width, std::uint32_t height) {
   width_ = width;
   height_ = height;
   if (!ensureDisplay()) return false;
-  // Programa y recursos GL se crean en el primer beginFrame con surface
+  // Programas y recursos GL se crean en el primer beginFrame con surface
   // (las llamadas GL exigen contexto actual).
   initialized_ = true;
-  GTA67_LOG_INFO("gles: init %ux%u (ES 3.0, unlit)", width, height);
+  GTA67_LOG_INFO("gles: init %ux%u (ES 3.0, lit PBR + unlit)", width, height);
   return true;
 }
 
@@ -151,51 +124,108 @@ GLuint GlesDevice::compileShader(GLenum type, const char* src) {
   return sh;
 }
 
-bool GlesDevice::ensureProgram() {
-  if (program_ != 0) return true;
-  const GLuint vs = compileShader(GL_VERTEX_SHADER, kVert);
-  const GLuint fs = compileShader(GL_FRAGMENT_SHADER, kFrag);
-  if (!vs || !fs) {
-    if (vs) glDeleteShader(vs);
-    if (fs) glDeleteShader(fs);
-    setLastError(kErrGraphics + 16, "gles: shader compile failed");
-    return false;
-  }
-  program_ = glCreateProgram();
-  glAttachShader(program_, vs);
-  glAttachShader(program_, fs);
-  glLinkProgram(program_);
+GLuint GlesDevice::linkProgram(GLuint vs, GLuint fs) {
+  const GLuint p = glCreateProgram();
+  glAttachShader(p, vs);
+  glAttachShader(p, fs);
+  glLinkProgram(p);
   glDeleteShader(vs);
   glDeleteShader(fs);
   GLint ok = 0;
-  glGetProgramiv(program_, GL_LINK_STATUS, &ok);
+  glGetProgramiv(p, GL_LINK_STATUS, &ok);
   if (!ok) {
     GLint len = 0;
-    glGetProgramiv(program_, GL_INFO_LOG_LENGTH, &len);
+    glGetProgramiv(p, GL_INFO_LOG_LENGTH, &len);
     std::string log(len > 0 ? static_cast<std::size_t>(len) : 1, '\0');
-    glGetProgramInfoLog(program_, len, nullptr, log.data());
+    glGetProgramInfoLog(p, len, nullptr, log.data());
     GTA67_LOG_ERROR("gles: link: %s", log.c_str());
-    glDeleteProgram(program_);
-    program_ = 0;
+    glDeleteProgram(p);
+    return 0;
+  }
+  return p;
+}
+
+void GlesDevice::bindBlock(GLuint program, const char* name, GLuint binding) {
+  const GLuint idx = glGetUniformBlockIndex(program, name);
+  if (idx != GL_INVALID_INDEX) glUniformBlockBinding(program, idx, binding);
+}
+
+bool GlesDevice::ensurePrograms() {
+  if (programsReady_) return true;
+  const std::string litVs = gfx::meshVertSource();
+  const std::string litFs = gfx::pbrFragSource();
+  const GLuint litV = compileShader(GL_VERTEX_SHADER, litVs.c_str());
+  const GLuint litF = compileShader(GL_FRAGMENT_SHADER, litFs.c_str());
+  const std::string unlVs = gfx::unlitVertSource();
+  const std::string unlFs = gfx::unlitFragSource();
+  const GLuint unlV = compileShader(GL_VERTEX_SHADER, unlVs.c_str());
+  const GLuint unlF = compileShader(GL_FRAGMENT_SHADER, unlFs.c_str());
+  if (!litV || !litF || !unlV || !unlF) {
+    for (GLuint s : {litV, litF, unlV, unlF})
+      if (s) glDeleteShader(s);
+    setLastError(kErrGraphics + 16, "gles: shader compile failed");
+    return false;
+  }
+  programLit_ = linkProgram(litV, litF);
+  programUnlit_ = linkProgram(unlV, unlF);
+  if (!programLit_ || !programUnlit_) {
+    for (GLuint p : {programLit_, programUnlit_})
+      if (p) glDeleteProgram(p);
+    programLit_ = programUnlit_ = 0;
     setLastError(kErrGraphics + 17, "gles: link failed");
     return false;
   }
-  uMvp_ = glGetUniformLocation(program_, "uMVP");
-  uTex_ = glGetUniformLocation(program_, "uTex");
+  // Bindings fijos (uniform_pack.h): Frame=0, Points=1, Object=2.
+  bindBlock(programLit_, "Frame", 0);
+  bindBlock(programLit_, "Points", 1);
+  bindBlock(programLit_, "Object", 2);
+  bindBlock(programUnlit_, "Frame", 0);
 
-  glGenVertexArrays(1, &vao_);
+  uAlbedo_ = glGetUniformLocation(programLit_, "uAlbedo");
+  uEmissive_ = glGetUniformLocation(programLit_, "uEmissive");
+  uPbr_ = glGetUniformLocation(programLit_, "uPbr");
+  uAlbTex_ = glGetUniformLocation(programLit_, "uAlbedoTex");
+  uHasAlb_ = glGetUniformLocation(programLit_, "uHasAlbedoTex");
+  uMvp_ = glGetUniformLocation(programUnlit_, "uModel");
+  uTex_ = glGetUniformLocation(programUnlit_, "uTex");
+  uTint_ = glGetUniformLocation(programUnlit_, "uTint");
+  uHasTex_ = glGetUniformLocation(programUnlit_, "uHasTex");
+
+  glGenBuffers(1, &frameUbo_);
+  glBindBuffer(GL_UNIFORM_BUFFER, frameUbo_);
+  glBufferData(GL_UNIFORM_BUFFER, gfx::kFrameUboSize, nullptr, GL_DYNAMIC_DRAW);
+  glGenBuffers(1, &pointsUbo_);
+  glBindBuffer(GL_UNIFORM_BUFFER, pointsUbo_);
+  glBufferData(GL_UNIFORM_BUFFER, gfx::kPointsUboSize, nullptr, GL_DYNAMIC_DRAW);
+  glGenBuffers(1, &objectUbo_);
+  glBindBuffer(GL_UNIFORM_BUFFER, objectUbo_);
+  glBufferData(GL_UNIFORM_BUFFER, gfx::kObjectUboSize, nullptr, GL_DYNAMIC_DRAW);
+  glBindBufferBase(GL_UNIFORM_BUFFER, 0, frameUbo_);
+  glBindBufferBase(GL_UNIFORM_BUFFER, 1, pointsUbo_);
+  glBindBufferBase(GL_UNIFORM_BUFFER, 2, objectUbo_);
+
+  // VAO lit: pos(0) 3f + normal(1) 3f + uv(2) 2f, stride 32.
+  glGenVertexArrays(1, &vaoLit_);
+  glGenVertexArrays(1, &vaoUnlit_);
   glGenBuffers(1, &vbo_);
   glGenBuffers(1, &ibo_);
-  glBindVertexArray(vao_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
-  constexpr GLsizei kStride = 3 * 4 + 2 * 4 + 4;  // pos3f + uv2f + col4ub
+  glBindVertexArray(vaoLit_);
   glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(0));
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void*>(0));
+  glEnableVertexAttribArray(1);
+  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void*>(12));
   glEnableVertexAttribArray(2);
-  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(12));
+  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void*>(24));
+  // VAO unlit: pos(0) 3f + uv(2) 2f + color(3) 4ub, stride 24.
+  glBindVertexArray(vaoUnlit_);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 24, reinterpret_cast<void*>(0));
+  glEnableVertexAttribArray(2);
+  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 24, reinterpret_cast<void*>(12));
   glEnableVertexAttribArray(3);
-  glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, reinterpret_cast<void*>(20));
+  glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 24, reinterpret_cast<void*>(20));
   glBindVertexArray(0);
 
   // Textura blanca 1x1 para draws sin textura.
@@ -210,7 +240,21 @@ bool GlesDevice::ensureProgram() {
   glDepthFunc(GL_LEQUAL);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  programsReady_ = true;
+  frameDirty_ = true;
   return true;
+}
+
+void GlesDevice::uploadFrameUbos() {
+  std::uint8_t frame[gfx::kFrameUboSize]{};
+  gfx::packFrameUbo(frame_, frame);
+  std::uint8_t points[gfx::kPointsUboSize]{};
+  gfx::packPointsUbo(frame_, points);
+  glBindBuffer(GL_UNIFORM_BUFFER, frameUbo_);
+  glBufferSubData(GL_UNIFORM_BUFFER, 0, gfx::kFrameUboSize, frame);
+  glBindBuffer(GL_UNIFORM_BUFFER, pointsUbo_);
+  glBufferSubData(GL_UNIFORM_BUFFER, 0, gfx::kPointsUboSize, points);
+  frameDirty_ = false;
 }
 
 hal::TextureId GlesDevice::createTexture2D(std::uint32_t w, std::uint32_t h,
@@ -219,7 +263,7 @@ hal::TextureId GlesDevice::createTexture2D(std::uint32_t w, std::uint32_t h,
   const std::size_t bpp = fmt == hal::TextureFormat::Rgba8 ? 4 : 3;
   if (w == 0 || h == 0 || rgba.size() != static_cast<std::size_t>(w) * h * bpp)
     return hal::kInvalidTexture;
-  if (!contextReady_ || program_ == 0) return hal::kInvalidTexture;
+  if (!contextReady_ || !programsReady_) return hal::kInvalidTexture;
   GLuint gl = 0;
   glGenTextures(1, &gl);
   glBindTexture(GL_TEXTURE_2D, gl);
@@ -243,18 +287,37 @@ void GlesDevice::destroyTexture(hal::TextureId t) {
   textures_.erase(it);
 }
 
-void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const float> uvs,
-                             std::span<const std::uint8_t> colors4,
+void GlesDevice::setFrameState(const hal::FrameState& s) {
+  frame_ = s;
+  frameDirty_ = true;
+}
+
+void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const float> normals3,
+                             std::span<const float> uvs, std::span<const std::uint8_t> colors4,
                              std::span<const std::uint32_t> indices, hal::TextureId tex,
-                             const math::Mat4f& mvp) {
-  if (!initialized_ || surface_ == EGL_NO_SURFACE || program_ == 0) return;  // no-op seguro
+                             const math::Mat4f& mvp, const hal::MaterialState& material,
+                             hal::DrawMode mode) {
+  if (!initialized_ || surface_ == EGL_NO_SURFACE || !programsReady_) return;  // no-op seguro
   if (positions3.size() % 3 != 0 || uvs.size() % 2 != 0 || colors4.size() % 4 != 0 ||
       indices.size() % 3 != 0 || positions3.size() / 3 != uvs.size() / 2 ||
       positions3.size() / 3 != colors4.size() / 4) {
     setLastError(kErrGraphics + 2, "drawIndexed: inconsistent vertex spans");
     return;
   }
+  const std::size_t verts = positions3.size() / 3;
+  const bool lit = mode == hal::DrawMode::Lit;
+  if (lit && normals3.size() != positions3.size()) {
+    setLastError(kErrGraphics + 6, "drawIndexed: lit requires normals");
+    return;
+  }
+  for (auto i : indices) {
+    if (i >= verts) {
+      setLastError(kErrGraphics + 4, "drawIndexed: index out of range");
+      return;
+    }
+  }
   GLuint glTex = whiteTex_;
+  bool hasTex = false;
   if (tex != hal::kInvalidTexture) {
     const auto it = textures_.find(tex);
     if (it == textures_.end()) {
@@ -262,43 +325,78 @@ void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const 
       return;
     }
     glTex = it->second;
+    hasTex = true;
   }
-  const std::size_t verts = positions3.size() / 3;
-  for (auto i : indices) {
-    if (i >= verts) {
-      setLastError(kErrGraphics + 4, "drawIndexed: index out of range");
-      return;
-    }
+  if (frameDirty_) uploadFrameUbos();
+
+  // model = inv(viewProj) * MVP (inversa testeada en host, math::Inverse).
+  const math::Mat4f model = math::Mat4f::inverse(frame_.viewProj) * mvp;
+  if (lit) {
+    std::uint8_t obj[gfx::kObjectUboSize]{};
+    gfx::packObjectUbo(model, obj);
+    glBindBuffer(GL_UNIFORM_BUFFER, objectUbo_);
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, gfx::kObjectUboSize, obj);
   }
-  // Intercala pos/uv/color -> VBO (orphaning por draw, dentro de presupuesto).
-  std::vector<std::uint8_t> packed(verts * 24);
-  for (std::size_t v = 0; v < verts; ++v) {
-    std::uint8_t* d = packed.data() + v * 24;
-    float* f = reinterpret_cast<float*>(d);
-    f[0] = positions3[v * 3 + 0];
-    f[1] = positions3[v * 3 + 1];
-    f[2] = positions3[v * 3 + 2];
-    f[3] = uvs[v * 2 + 0];
-    f[4] = uvs[v * 2 + 1];
-    d[20] = colors4[v * 4 + 0];
-    d[21] = colors4[v * 4 + 1];
-    d[22] = colors4[v * 4 + 2];
-    d[23] = colors4[v * 4 + 3];
-  }
-  glUseProgram(program_);
-  glBindVertexArray(vao_);
+
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(packed.size()), packed.data(),
-               GL_DYNAMIC_DRAW);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                static_cast<GLsizeiptr>(indices.size() * sizeof(std::uint32_t)), indices.data(),
                GL_DYNAMIC_DRAW);
-  // Mat4f row-major -> uniform column-major (transpose = GL_TRUE).
-  glUniformMatrix4fv(uMvp_, 1, GL_TRUE, mvp.m);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, glTex);
-  glUniform1i(uTex_, 0);
+  if (lit) {
+    // Intercala pos/normal/uv -> VBO (stride 32).
+    std::vector<std::uint8_t> packed(verts * 32);
+    for (std::size_t v = 0; v < verts; ++v) {
+      float* f = reinterpret_cast<float*>(packed.data() + v * 32);
+      f[0] = positions3[v * 3 + 0];
+      f[1] = positions3[v * 3 + 1];
+      f[2] = positions3[v * 3 + 2];
+      f[3] = normals3[v * 3 + 0];
+      f[4] = normals3[v * 3 + 1];
+      f[5] = normals3[v * 3 + 2];
+      f[6] = uvs[v * 2 + 0];
+      f[7] = uvs[v * 2 + 1];
+    }
+    glUseProgram(programLit_);
+    glBindVertexArray(vaoLit_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(packed.size()), packed.data(),
+                 GL_DYNAMIC_DRAW);
+    glUniform4f(uAlbedo_, material.albedo.x, material.albedo.y, material.albedo.z,
+                material.albedo.w);
+    glUniform3f(uEmissive_, material.emissive.x, material.emissive.y, material.emissive.z);
+    glUniform3f(uPbr_, material.metallic, material.roughness,
+                static_cast<float>(frame_.pointCount));
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, glTex);
+    glUniform1i(uAlbTex_, 0);
+    glUniform1i(uHasAlb_, hasTex ? 1 : 0);
+  } else {
+    // Intercala pos/uv/color -> VBO (stride 24); uModel row-major (transpose).
+    std::vector<std::uint8_t> packed(verts * 24);
+    for (std::size_t v = 0; v < verts; ++v) {
+      std::uint8_t* d = packed.data() + v * 24;
+      float* f = reinterpret_cast<float*>(d);
+      f[0] = positions3[v * 3 + 0];
+      f[1] = positions3[v * 3 + 1];
+      f[2] = positions3[v * 3 + 2];
+      f[3] = uvs[v * 2 + 0];
+      f[4] = uvs[v * 2 + 1];
+      d[20] = colors4[v * 4 + 0];
+      d[21] = colors4[v * 4 + 1];
+      d[22] = colors4[v * 4 + 2];
+      d[23] = colors4[v * 4 + 3];
+    }
+    glUseProgram(programUnlit_);
+    glBindVertexArray(vaoUnlit_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(packed.size()), packed.data(),
+                 GL_DYNAMIC_DRAW);
+    glUniformMatrix4fv(uMvp_, 1, GL_TRUE, model.m);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, glTex);
+    glUniform1i(uTex_, 0);
+    glUniform1i(uHasTex_, hasTex ? 1 : 0);
+    glUniform4f(uTint_, 1.0f, 1.0f, 1.0f, 1.0f);  // color ya viene por vértice
+  }
   glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
   stats_.drawCalls++;
   stats_.triangles += static_cast<std::uint32_t>(indices.size() / 3);
@@ -314,7 +412,7 @@ void GlesDevice::beginFrame() {
   stats_ = hal::GfxStats{};
   if (!initialized_ || !ensureSurface()) return;
   eglMakeCurrent(display_, surface_, surface_, context_);
-  if (!ensureProgram()) return;
+  if (!ensurePrograms()) return;
   glViewport(0, 0, static_cast<GLsizei>(width_), static_cast<GLsizei>(height_));
 }
 
@@ -326,10 +424,12 @@ void GlesDevice::endFrame() {
 void GlesDevice::shutdown() {
   if (display_ != EGL_NO_DISPLAY) {
     eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    if (program_ != 0) glDeleteProgram(program_);
-    if (vao_ != 0) glDeleteVertexArrays(1, &vao_);
-    if (vbo_ != 0) glDeleteBuffers(1, &vbo_);
-    if (ibo_ != 0) glDeleteBuffers(1, &ibo_);
+    for (GLuint p : {programLit_, programUnlit_})
+      if (p != 0) glDeleteProgram(p);
+    for (GLuint v : {vaoLit_, vaoUnlit_})
+      if (v != 0) glDeleteVertexArrays(1, &v);
+    for (GLuint b : {vbo_, ibo_, frameUbo_, pointsUbo_, objectUbo_})
+      if (b != 0) glDeleteBuffers(1, &b);
     if (whiteTex_ != 0) glDeleteTextures(1, &whiteTex_);
     for (const auto& kv : textures_) glDeleteTextures(1, &kv.second);
   }
@@ -342,9 +442,11 @@ void GlesDevice::shutdown() {
   display_ = EGL_NO_DISPLAY;
   config_ = nullptr;
   context_ = EGL_NO_CONTEXT;
-  program_ = vao_ = vbo_ = ibo_ = whiteTex_ = 0;
+  programLit_ = programUnlit_ = vaoLit_ = vaoUnlit_ = vbo_ = ibo_ = 0;
+  frameUbo_ = pointsUbo_ = objectUbo_ = whiteTex_ = 0;
   initialized_ = false;
   contextReady_ = false;
+  programsReady_ = false;
 }
 
 }  // namespace platform
