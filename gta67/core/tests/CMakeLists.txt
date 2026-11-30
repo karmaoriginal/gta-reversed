@@ -1,5 +1,6 @@
 add_executable(test_core
   main_core.cpp
+  test_audio.cpp
   test_math.cpp
   test_config.cpp
   test_event.cpp
