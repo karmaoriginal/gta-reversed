@@ -2,7 +2,9 @@
 # NO configurar en host: requiere ANDROID_NDK y toolchain Android.
 cmake_minimum_required(VERSION 3.22)
 
-if(NOT ANDROID)
+# OJO: `ANDROID` solo existe después de project(); antes, se usa
+# CMAKE_SYSTEM_NAME (lo fija el toolchain NDK al cargarse).
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
   message(FATAL_ERROR "Este CMakeLists solo se configura con el toolchain Android (Gradle/NDK)")
 endif()
 
