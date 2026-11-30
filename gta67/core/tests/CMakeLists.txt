@@ -16,6 +16,9 @@ add_test(NAME core COMMAND test_core)
 add_executable(test_platform
   main_core.cpp
   test_platform.cpp
+  test_res.cpp
 )
 target_link_libraries(test_platform PRIVATE gta67_core gta67_platform_hoststub)
+target_compile_definitions(test_platform PRIVATE
+  "GTA67_TEST_ASSETS=\"${CMAKE_SOURCE_DIR}/assets_test\"")
 add_test(NAME platform_hoststub COMMAND test_platform)
