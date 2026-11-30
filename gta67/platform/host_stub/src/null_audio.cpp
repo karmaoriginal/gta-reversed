@@ -15,6 +15,10 @@ hal::VoiceId NullAudio::playPcm(std::span<const std::int16_t> pcm, const hal::Pl
   return next_voice_++;
 }
 
+void NullAudio::setVoiceParams(hal::VoiceId v, float volume, float pitch) {
+  paramSets_.push_back(ParamSet{v, volume, pitch});
+}
+
 void NullAudio::stop(hal::VoiceId v) {
   (void)v;
   ++stops_;

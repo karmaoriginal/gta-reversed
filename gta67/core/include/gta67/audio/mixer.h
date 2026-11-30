@@ -40,6 +40,17 @@ class Mixer {
     return v.id;
   }
 
+  void setParams(hal::VoiceId id, float volume, float pitch) {
+    if (!(pitch > 0.0f)) return;
+    for (auto& v : voices_) {
+      if (v.id == id) {
+        v.params.volume = volume;
+        v.params.pitch = pitch;
+        return;
+      }
+    }
+  }
+
   void stop(hal::VoiceId id) {
     for (auto it = voices_.begin(); it != voices_.end(); ++it) {
       if (it->id == id) {

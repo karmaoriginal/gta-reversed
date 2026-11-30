@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "gta67/audio/synth.h"
 #include "gta67/world/prims.h"
 
 namespace gta67 {
@@ -34,6 +35,11 @@ bool Game::init(std::uint32_t width, std::uint32_t height, std::string* err) {
     stats_.money += e.reward;
     stats_.missionsPassed++;
     lastReward_ = e.reward;
+    playOneShot(chimePcm_);
+  });
+  bus_.subscribe<actors::WantedChanged>([this](const actors::WantedChanged& e) {
+    if (e.level > lastWantedLevel_) playOneShot(blipPcm_);
+    lastWantedLevel_ = e.level;
   });
   buildSampleContent();
   world_.update(player_.pos());
@@ -41,7 +47,50 @@ bool Game::init(std::uint32_t width, std::uint32_t height, std::string* err) {
   return true;
 }
 
+void Game::setAudioBackend(hal::IAudioBackend* au, std::uint32_t sampleRate,
+                            std::uint16_t channels) {
+  if (audio_ && engineVoice_ != hal::kInvalidVoice) audio_->stop(engineVoice_);
+  audio_ = au;
+  engineVoice_ = hal::kInvalidVoice;
+  if (sampleRate >= 8000 && sampleRate <= 192000) audioRate_ = sampleRate;
+  if (channels == 1 || channels == 2) audioCh_ = channels;
+  chimePcm_ = audio::makeChime(audioRate_, audioCh_);
+  blipPcm_ = audio::makeBlip(audioRate_, audioCh_);
+  enginePcm_ = audio::makeEngineLoop(audioRate_, audioCh_);
+}
+
+void Game::playOneShot(const std::vector<std::int16_t>& pcm) {
+  if (!audio_ || pcm.empty()) return;
+  hal::PlayParams p;
+  audio_->playPcm(pcm, p);
+}
+
+void Game::updateEngineSound() {
+  if (!audio_) return;
+  const int idx = player_.vehicleIndex();
+  const bool driving = player_.mode() == PlayerMode::Vehicle && idx >= 0 &&
+                       idx < static_cast<int>(vehicles_.size());
+  if (driving && engineVoice_ == hal::kInvalidVoice && !enginePcm_.empty()) {
+    hal::PlayParams p;
+    p.loop = true;
+    p.volume = 0.35f;
+    engineVoice_ = audio_->playPcm(enginePcm_, p);
+  } else if (!driving && engineVoice_ != hal::kInvalidVoice) {
+    audio_->stop(engineVoice_);
+    engineVoice_ = hal::kInvalidVoice;
+  }
+  if (driving && engineVoice_ != hal::kInvalidVoice) {
+    const float spd = std::fabs(vehicles_[static_cast<std::size_t>(idx)].speed());
+    audio_->setVoiceParams(engineVoice_, 0.35f, 0.7f + spd * 0.03f);
+  }
+}
+
 void Game::shutdown() {
+  if (audio_) {
+    if (engineVoice_ != hal::kInvalidVoice) audio_->stop(engineVoice_);
+    engineVoice_ = hal::kInvalidVoice;
+    audio_->stopAll();
+  }
   hud_.release(renderer_);
   renderer_.shutdown();
   ready_ = false;
@@ -133,6 +182,11 @@ void Game::frame(float dt, const hal::PadState& pad) {
   }
   if (steps == 8) accumulator_ = 0;
   render();
+  if (audio_) {
+    const math::Vec3f pp = player_.pos();
+    audio_->setListener(pp, {std::sin(camHeading_), 0.0f, std::cos(camHeading_)}, {0, 1, 0});
+    audio_->update();
+  }
 }
 
 void Game::stepFixed(const hal::PadState& pad) {
@@ -173,6 +227,7 @@ void Game::stepFixed(const hal::PadState& pad) {
   ctx.speed = player_.speed();
   ctx.wanted = wanted_.level();
   missions_.update(phys::kFixedDt, ctx);
+  updateEngineSound();
   (void)lastReward_;
 }
 

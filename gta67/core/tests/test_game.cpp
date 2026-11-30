@@ -11,11 +11,36 @@
 #include "gta67/phys/body.h"
 #include "gta67/phys/collide.h"
 #include "gta67/platform/host/host_fs.h"
+#include "gta67/platform/host/null_audio.h"
 #include "gta67/platform/host/null_graphics.h"
 
 namespace {
 const std::vector<gta67::phys::Aabb> kGround = {
     gta67::phys::Aabb{{-500, -1, -500}, {500, 0, 500}}};
+
+float wrapAngle(float a) {
+  while (a > gta67::math::kPi) a -= 2.0f * gta67::math::kPi;
+  while (a < -gta67::math::kPi) a += 2.0f * gta67::math::kPi;
+  return a;
+}
+
+float distXZ(const gta67::math::Vec3f& a, const gta67::math::Vec3f& b) {
+  const float dx = a.x - b.x, dz = a.z - b.z;
+  return std::sqrt(dx * dx + dz * dz);
+}
+
+gta67::hal::PadState steerFoot(const gta67::math::Vec3f& from,
+                               const gta67::math::Vec3f& target, float camH) {
+  gta67::hal::PadState pad;
+  const float dx = target.x - from.x, dz = target.z - from.z;
+  const float d = std::sqrt(dx * dx + dz * dz);
+  if (d < 0.5f) return pad;
+  const float fx = std::sin(camH), fz = std::cos(camH);
+  pad.leftX = (dx / d) * fz + (dz / d) * -fx;
+  pad.leftY = -((dx / d) * fx + (dz / d) * fz);
+  pad.sprint = d > 8.0f;
+  return pad;
+}
 }  // namespace
 
 TEST(Game, MissionReach) {
@@ -177,4 +202,124 @@ TEST(Game, GameLoop) {
   EXPECT_TRUE(game.missions().state() == gta67::game::MissionState::Failed);
   game.shutdown();
   EXPECT_FALSE(game.ready());
+}
+
+TEST(Game, GameAudioEngine) {
+  gta67::platform::HostFileSystem fs(GTA67_TEST_ASSETS, GTA67_TEST_ASSETS);
+  gta67::platform::NullGraphics null;
+  gta67::platform::NullAudio au;
+  EXPECT_TRUE(au.init({22050, 2}));
+  gta67::game::Game game(&fs, &null);
+  game.setAudioBackend(&au, 22050, 2);
+  std::string err;
+  EXPECT_TRUE(game.init(320, 240, &err));
+
+  // Camina al coche aparcado y sube.
+  const gta67::math::Vec3f carPos{2.0f * 128.0f / 3.0f, 0, 100};
+  int f = 0;
+  for (; f < 600; ++f) {
+    game.frame(1.0f / 60.0f, steerFoot(game.player().pos(), carPos, game.camHeading()));
+    if (distXZ(game.player().pos(), carPos) < 3.0f) break;
+  }
+  EXPECT_TRUE(f < 600);
+  // Mantiene enter hasta subir (un frame puede correr 0 pasos fijos).
+  gta67::hal::PadState enter;
+  enter.enterExit = true;
+  int e = 0;
+  for (; e < 60; ++e) {
+    game.frame(1.0f / 60.0f, enter);
+    if (game.player().mode() == gta67::game::PlayerMode::Vehicle) break;
+  }
+  EXPECT_TRUE(e < 60);
+  EXPECT_TRUE(game.player().mode() == gta67::game::PlayerMode::Vehicle);
+  EXPECT_EQ(au.played().size(), 1u);  // loop de motor
+  if (!au.played().empty()) EXPECT_TRUE(au.played()[0].params.loop);
+
+  // Acelera: el pitch sigue a la velocidad.
+  gta67::hal::PadState gas;
+  gas.leftY = -1.0f;
+  for (int i = 0; i < 120; ++i) game.frame(1.0f / 60.0f, gas);
+  EXPECT_TRUE(game.player().speed() > 1.0f);
+  EXPECT_TRUE(!au.paramSets().empty());
+  EXPECT_TRUE(au.paramSets().back().pitch > 0.7f);
+
+  // Baja: el motor se detiene.
+  int x = 0;
+  for (; x < 60; ++x) {
+    game.frame(1.0f / 60.0f, enter);
+    if (game.player().mode() == gta67::game::PlayerMode::Foot) break;
+  }
+  EXPECT_TRUE(x < 60);
+  EXPECT_TRUE(game.player().mode() == gta67::game::PlayerMode::Foot);
+  EXPECT_EQ(au.stops(), 1);
+  game.shutdown();
+}
+
+TEST(Game, GameAudioChimeOnPass) {
+  gta67::platform::HostFileSystem fs(GTA67_TEST_ASSETS, GTA67_TEST_ASSETS);
+  gta67::platform::NullGraphics null;
+  gta67::platform::NullAudio au;
+  EXPECT_TRUE(au.init({22050, 2}));
+  gta67::game::Game game(&fs, &null);
+  game.setAudioBackend(&au, 22050, 2);
+  std::string err;
+  EXPECT_TRUE(game.init(320, 240, &err));
+  EXPECT_TRUE(game.missions().start("paseo"));
+
+  constexpr float kSt0 = 128.0f / 3.0f;
+  constexpr float kSt1 = 2.0f * 128.0f / 3.0f;
+  const gta67::math::Vec3f carPos{kSt1, 0, 100};
+  const std::vector<gta67::math::Vec3f> route = {
+      {kSt1, 0, 64}, {kSt1, 0, kSt0}, {kSt0, 0, kSt0}, {kSt0, 0, 64},
+      {kSt0, 0, kSt1}, {kSt1, 0, kSt1}, {kSt1, 0, 100}};
+  std::size_t wp = 0;
+  bool enterHeld = false;
+  int nonLoopBefore = 0;
+  for (int i = 0; i < 2400; ++i) {
+    gta67::hal::PadState pad;
+    const auto ppos = game.player().pos();
+    const bool inCar = game.player().mode() == gta67::game::PlayerMode::Vehicle;
+    if (!inCar) {
+      if (distXZ(ppos, carPos) < 3.0f) {
+        pad.enterExit = !enterHeld;
+        enterHeld = true;
+      } else {
+        pad = steerFoot(ppos, carPos, game.camHeading());
+      }
+    } else {
+      while (wp < route.size() && distXZ(ppos, route[wp]) < 8.0f) ++wp;
+      if (wp >= route.size()) wp = route.size() - 1;
+      const auto tgt = route[wp];
+      const float dx = tgt.x - ppos.x, dz = tgt.z - ppos.z;
+      const float d = std::sqrt(dx * dx + dz * dz);
+      const float diff = wrapAngle(std::atan2(dx, dz) - game.player().heading());
+      pad.leftX = gta67::math::clampf(diff * 1.8f, -1.0f, 1.0f);
+      bool corner = false;
+      if (wp + 1 < route.size() && d < 30.0f) {
+        const float nx = route[wp + 1].x - tgt.x, nz = route[wp + 1].z - tgt.z;
+        const float turn = std::fabs(wrapAngle(std::atan2(nx, nz) - std::atan2(dx, dz)));
+        corner = turn > 0.6f;
+      }
+      if (corner)
+        pad.leftY = -0.15f;
+      else if (d > 60.0f)
+        pad.leftY = -1.0f;
+      else if (d > 15.0f || wp + 1 < route.size())
+        pad.leftY = -0.5f;
+      else
+        pad.leftY = (d > 5.0f || game.player().speed() < 0.5f) ? -0.4f : 0.5f;
+    }
+    if (!pad.enterExit) enterHeld = false;
+    game.frame(1.0f / 60.0f, pad);
+    if (game.missions().state() == gta67::game::MissionState::Passed) break;
+    if (i == 2399) nonLoopBefore = -1;  // no superada a tiempo
+  }
+  EXPECT_TRUE(game.missions().state() == gta67::game::MissionState::Passed);
+  EXPECT_TRUE(nonLoopBefore == 0);
+  int loops = 0, oneShots = 0;
+  for (const auto& pl : au.played()) (pl.params.loop ? loops : oneShots)++;
+  EXPECT_EQ(loops, 1);          // motor
+  EXPECT_TRUE(oneShots >= 1);   // campana (+posible blip de wanted)
+  EXPECT_EQ(game.stats().missionsPassed, 1);
+  game.shutdown();
 }

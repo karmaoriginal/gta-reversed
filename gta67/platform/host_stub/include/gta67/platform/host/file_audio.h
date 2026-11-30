@@ -20,6 +20,7 @@ class FileAudio : public hal::IAudioBackend {
 
   bool init(const hal::AudioSpec& spec) override;
   hal::VoiceId playPcm(std::span<const std::int16_t> pcm, const hal::PlayParams& p) override;
+  void setVoiceParams(hal::VoiceId v, float volume, float pitch) override;
   void stop(hal::VoiceId v) override;
   void stopAll() override;
   void setListener(const math::Vec3f& pos, const math::Vec3f& fwd,

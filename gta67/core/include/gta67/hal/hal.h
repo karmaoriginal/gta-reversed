@@ -67,6 +67,8 @@ class IAudioBackend {
   virtual bool init(const AudioSpec& spec) = 0;
   // PCM16 intercalado según spec. Devuelve voz o kInvalidVoice.
   virtual VoiceId playPcm(std::span<const std::int16_t> pcm, const PlayParams& p) = 0;
+  // Ajusta volumen/pitch de una voz viva (pitch<=0 se ignora). Sin efecto si no existe.
+  virtual void setVoiceParams(VoiceId v, float volume, float pitch) = 0;
   virtual void stop(VoiceId v) = 0;
   virtual void stopAll() = 0;
   virtual void setListener(const math::Vec3f& pos, const math::Vec3f& fwd,

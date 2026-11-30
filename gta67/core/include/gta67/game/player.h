@@ -36,6 +36,7 @@ class Player {
  private:
   phys::Body body_;
   PlayerMode mode_ = PlayerMode::Foot;
+  float lastSpeed_ = 0.0f;  // a pie: |vel| XZ; en coche: Vehicle::speed()
   float heading_ = 0.0f;
   int vehicleIdx_ = -1;
   bool prevEnter_ = false;

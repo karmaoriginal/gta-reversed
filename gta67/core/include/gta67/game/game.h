@@ -49,6 +49,12 @@ class Game {
   void shutdown();
   void resize(std::uint32_t width, std::uint32_t height);  // rotación/recuperar ventana
 
+  // Audio opcional (nulo por defecto): campana al superar misión, blip al
+  // subir wanted y loop de motor con pitch según velocidad. rate/ch deben
+  // coincidir con el spec del backend.
+  void setAudioBackend(hal::IAudioBackend* au, std::uint32_t sampleRate = 22050,
+                       std::uint16_t channels = 2);
+
   // Un frame: dt real (s) + mando; por dentro acumula pasos fijos 50 Hz.
   void frame(float dt, const hal::PadState& pad);
   void render();
@@ -67,6 +73,8 @@ class Game {
  private:
   void stepFixed(const hal::PadState& pad);
   void buildSampleContent();
+  void playOneShot(const std::vector<std::int16_t>& pcm);
+  void updateEngineSound();
 
   hal::IFileSystem* fs_ = nullptr;
   hal::IGraphicsDevice* gfx_ = nullptr;
@@ -92,6 +100,12 @@ class Game {
   float accumulator_ = 0.0f;
   GameStats stats_;
   int lastReward_ = 0;
+  hal::IAudioBackend* audio_ = nullptr;
+  std::uint32_t audioRate_ = 22050;
+  std::uint16_t audioCh_ = 2;
+  std::vector<std::int16_t> chimePcm_, blipPcm_, enginePcm_;
+  hal::VoiceId engineVoice_ = hal::kInvalidVoice;
+  int lastWantedLevel_ = 0;
   bool ready_ = false;
 };
 

@@ -20,6 +20,10 @@ hal::VoiceId FileAudio::playPcm(std::span<const std::int16_t> pcm, const hal::Pl
   return mixer_.play(pcm, p);
 }
 
+void FileAudio::setVoiceParams(hal::VoiceId v, float volume, float pitch) {
+  mixer_.setParams(v, volume, pitch);
+}
+
 void FileAudio::stop(hal::VoiceId v) { mixer_.stop(v); }
 
 void FileAudio::stopAll() { mixer_.stopAll(); }

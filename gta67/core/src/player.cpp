@@ -19,9 +19,7 @@ void Player::spawn(const math::Vec3f& pos) {
 
 math::Vec3f Player::pos() const { return body_.pos; }
 
-float Player::speed() const {
-  return std::sqrt(body_.vel.x * body_.vel.x + body_.vel.z * body_.vel.z);
-}
+float Player::speed() const { return lastSpeed_; }
 
 void Player::update(float dt, const hal::PadState& pad, float camHeading,
                     std::span<const phys::Aabb> colliders,
@@ -44,6 +42,7 @@ void Player::update(float dt, const hal::PadState& pad, float camHeading,
       heading_ = std::atan2(wish.x, wish.z);
     }
     phys::stepBody(body_, wish, dt, colliders);
+    lastSpeed_ = std::sqrt(body_.vel.x * body_.vel.x + body_.vel.z * body_.vel.z);
     if (pad.jump && body_.onGround) {
       body_.vel.y = 8.0f;
       body_.onGround = false;
@@ -81,6 +80,7 @@ void Player::update(float dt, const hal::PadState& pad, float camHeading,
     in.handbrake = pad.handbrake;
     v.update(dt, in, colliders);
     heading_ = v.heading();
+    lastSpeed_ = std::fabs(v.speed());
     body_.pos = v.pos() + math::Vec3f{0.0f, 0.9f, 0.0f};
     body_.vel = {0, 0, 0};
     if (enterPressed) {

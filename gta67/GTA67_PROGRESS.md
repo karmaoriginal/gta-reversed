@@ -18,7 +18,7 @@
 | F10 | Optimización (30 FPS objetivo) | **Hecha** | `setMaxDraws` (HUD exento), LOD por distancia (suelos exentos), HUD a 15 Hz + dirty, `perf-budget.md` (frame 0.024 ms CPU host, escena ref 39 draws/468 tris). 73/73 tests host en verde |
 | F11 | Integración y lanzamiento experimental (APK ARM64) | **Hecha (corte experimental)** | `GlesDevice` EGL/GLES3 unlit (sintaxis OK vs stubs) + `android_main` con `Game`; demo headless guionizada OK (234 m, misión, $250, limpia); `android-build.md` + checklist. APK sin generar (sin SDK en sandbox). 73/73 + demo en verde |
 | P1 | PBR en GPU (post-F11) | Hecha | HAL frame+material+modos, `uniform_pack.h` std140, `GlesDevice` dual lit-PBR/unlit con UBOs 0/1/2 y `Mat4f::inverse` testeada. Sintaxis GLES OK vs stubs, cero warnings; 76/76 + demo. Run en dispositivo aún sin verificar (sin NDK/SDK) |
-| P2 | Audio (post-F11) | En curso | `audio::Mixer` software determinista (pitch/loop/posicional/clamp) + 12 tests. 88/88 + demo en verde, cero warnings. Falta: sink WAV host, backend AAudio, cableado en Game |
+| P2 | Audio (post-F11) | En curso | `audio::Mixer` + `encodeWAV` + `FileAudio` + `synth` (chime/blip/motor) + `Game::setAudioBackend` (campana, blip wanted, motor con pitch). Demo guarda `gta67_demo.wav` real (peak 32299). Fix: `Player::speed()` en coche. 97/97 (35+62) + demo, cero warnings. Falta: backend AAudio (stubs) |
 
 ## Bitácora
 
