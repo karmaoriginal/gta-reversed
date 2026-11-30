@@ -25,6 +25,7 @@
 #include "gta67/res/formats.h"
 #include "gta67/res/resources.h"
 #include "gta67/res/streaming.h"
+#include "gta67/ui/hud.h"
 #include "gta67/world/world.h"
 
 namespace gta67 {
@@ -57,6 +58,7 @@ class Game {
   MissionManager& missions() { return missions_; }
   const actors::Wanted& wanted() const { return wanted_; }
   const gfx::Camera& camera() const { return camera_; }
+  const ui::Hud& hud() const { return hud_; }
   bool ready() const { return ready_; }
 
  private:
@@ -78,6 +80,8 @@ class Game {
   gfx::DayNightCycle dayNight_;
   gfx::Camera camera_;
   gfx::Renderer renderer_;
+  ui::Hud hud_;
+  std::uint32_t screenW_ = 0, screenH_ = 0;
   gfx::Material solidMat_;
   res::MeshData boxMesh_;
   float camHeading_ = 0.0f;

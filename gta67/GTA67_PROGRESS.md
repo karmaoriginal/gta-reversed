@@ -14,7 +14,7 @@
 | F6 | Física y vehículos | **Hecha** | AABB (overlap/rayo/esfera), `Body` move&slide a 50 Hz determinista, `Vehicle` arcade (acel/freno/marcha atrás/giro/derrape/colisión), `World::gatherColliders`. 51/51 tests host en verde |
 | F7 | IA | **Hecha** | `Ped` (Idle/Seek/Wander/Flee, determinista), `TrafficManager` (rutas cerradas + separación), `Wanted` (calor 0-140, niveles 0-6, evento, pool de 6 polis perseguidores). Fix física: resolución solo al entrar por la cara del eje. 57/57 tests host en verde |
 | F8 | Misiones y gameplay | **Hecha** | `MissionManager` (6 tipos objetivo, límite, eventos), `Player` (a pie relativo-cámara + salto + entrar/salir con flanco), `Vehicle::collided`, `Game` (paso fijo 50 Hz, cámara seguidora, día/noche, contenido muestra: 2 misiones/2 coches/tráfico/peatones). 64/64 tests host en verde |
-| F9 | Interfaz móvil | Pendiente | — |
+| F9 | Interfaz móvil | **Hecha** | Fuente 5x7 propia (48 glifos), `Hud` (lienzo CPU + 1 textura: estado/objetivo/velocidad/minimapa/controles táctiles), `Menu`, `Renderer` con texturas, HUD integrado en `Game`. 70/70 tests host en verde |
 | F10 | Optimización (30 FPS objetivo) | Pendiente | — |
 | F11 | Integración y lanzamiento experimental (APK ARM64) | Pendiente | APK bloqueada en sandbox (sin SDK); ver F11 |
 

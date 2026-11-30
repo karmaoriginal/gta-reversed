@@ -194,5 +194,34 @@ bool Renderer::drawQuad2D(float x, float y, float w, float h, std::uint32_t rgba
   return true;
 }
 
+hal::TextureId Renderer::createTexture(std::uint32_t w, std::uint32_t h,
+                                       std::span<const std::uint8_t> rgba) {
+  if (!ready_ || !gfx_) return hal::kInvalidTexture;
+  return gfx_->createTexture2D(w, h, hal::TextureFormat::Rgba8, rgba);
+}
+
+void Renderer::destroyTexture(hal::TextureId t) {
+  if (ready_ && gfx_ && t != hal::kInvalidTexture) gfx_->destroyTexture(t);
+}
+
+bool Renderer::drawTexturedQuad2D(hal::TextureId tex, float x, float y, float w, float h) {
+  if (!inFrame_ || tex == hal::kInvalidTexture) return false;
+  if (w <= 0 || h <= 0 || fbW_ == 0 || fbH_ == 0) return false;
+  const float x0 = (x / fbW_) * 2.0f - 1.0f;
+  const float x1 = ((x + w) / fbW_) * 2.0f - 1.0f;
+  const float y0 = 1.0f - (y / fbH_) * 2.0f;
+  const float y1 = 1.0f - ((y + h) / fbH_) * 2.0f;
+  const float pos[12] = {x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0};
+  const float uv[8] = {0, 0, 1, 0, 1, 1, 0, 1};
+  const std::uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
+  static const std::uint8_t kWhite[16] = {255, 255, 255, 255, 255, 255, 255, 255,
+                                          255, 255, 255, 255, 255, 255, 255, 255};
+  const math::Mat4f ident = math::Mat4f::identity();
+  gfx_->drawIndexed({pos, 12}, {uv, 8}, {kWhite, 16}, {idx, 6}, tex, ident);
+  ++stats_.draws;
+  stats_.triangles += 2;
+  return true;
+}
+
 }  // namespace gfx
 }  // namespace gta67

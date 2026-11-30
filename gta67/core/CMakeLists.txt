@@ -21,6 +21,8 @@ add_library(gta67_core STATIC
   src/mission.cpp
   src/player.cpp
   src/game.cpp
+  src/hud.cpp
+  src/menu.cpp
 )
 target_include_directories(gta67_core PUBLIC include)
 target_compile_features(gta67_core PUBLIC cxx_std_20)

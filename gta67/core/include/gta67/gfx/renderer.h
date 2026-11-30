@@ -11,6 +11,7 @@
 // mallas; aquí se emiten drawIndexed con el color/albedo por vértice.
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,11 @@ class Renderer {
   bool drawParticles(const ParticlePool& pool);
   // Quad 2D en píxeles (origen arriba-izquierda), color RGBA8.
   bool drawQuad2D(float x, float y, float w, float h, std::uint32_t rgba);
+  // Texturas 2D (el HUD sube su capa de texto aquí).
+  hal::TextureId createTexture(std::uint32_t w, std::uint32_t h,
+                               std::span<const std::uint8_t> rgba);
+  void destroyTexture(hal::TextureId t);
+  bool drawTexturedQuad2D(hal::TextureId tex, float x, float y, float w, float h);
 
   const DrawStats& stats() const { return stats_; }
   const hal::GfxStats& deviceStats() const { return deviceStats_; }
