@@ -17,20 +17,19 @@ add_subdirectory(../../../../../core gta67_core)
 # Plataforma Android (falla si no es __ANDROID__).
 add_subdirectory(../../../../../platform/android gta67_platform_android)
 
-# native_app_glue del NDK.
-add_library(native_app_glue STATIC
-  ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c)
-target_include_directories(native_app_glue PUBLIC
-  ${ANDROID_NDK}/sources/android/native_app_glue)
-
+# native_app_glue se compila DENTRO del .so (no como lib estática aparte):
+# así `android_main` (en gta67_platform_android) siempre resuelve la
+# referencia pendiente del glue sin depender del orden de enlace.
 add_library(gta67 SHARED
-  # android_main + glue viven en platform/android; aquí solo JNI extra si hiciera falta.
+  ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c
   ../../../../../platform/android/src/jni_bridge.cpp
+)
+target_include_directories(gta67 PRIVATE
+  ${ANDROID_NDK}/sources/android/native_app_glue
 )
 target_link_libraries(gta67 PRIVATE
   gta67_core
   gta67_platform_android
-  native_app_glue
   log
   android
   EGL

@@ -1,0 +1,58 @@
+# GTA67 (motor limpio): build + tests en host Linux.
+# Compila core/tests/demo con warnings como errores, corre ctest (97 tests
+# + demo headless con WAV) y verifica que el código NDK-only sigue pasando
+# el chequeo de sintaxis contra stubs (gles + aaudio).
+name: gta67-host
+
+on:
+  push:
+    paths:
+      - "gta67/**"
+      - ".github/workflows/gta67-host.yml"
+  pull_request:
+    paths:
+      - "gta67/**"
+      - ".github/workflows/gta67-host.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Configure
+        run: >
+          cmake -S gta67 -B build-host -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DGTA67_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build-host
+
+      - name: Test
+        run: ctest --test-dir build-host --output-on-failure
+
+      - name: NDK-only syntax check vs stubs (gles + aaudio)
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Wpedantic -DGTA67_HOST_GLES_CHECK \
+            -Igta67/core/include -Igta67/platform/android/include \
+            -Igta67/platform/android/stubs \
+            -c gta67/platform/android/src/gles_device.cpp -o /tmp/gles_check.o
+          g++ -std=c++20 -Wall -Wextra -Wpedantic -DGTA67_HOST_AAUDIO_CHECK \
+            -Igta67/core/include -Igta67/platform/android/include \
+            -Igta67/platform/android/stubs \
+            -c gta67/platform/android/src/aaudio_device.cpp -o /tmp/aaudio_check.o
+
+      - name: Upload demo WAV + test log
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta67-host-demo
+          path: |
+            build-host/demo/gta67_demo.wav
+            build-host/Testing/Temporary/LastTest.log

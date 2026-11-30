@@ -2,22 +2,29 @@
 
 ## 1. Requisitos (en tu máquina, no en el sandbox)
 
-- JDK 17, Android SDK (compileSdk 34) + NDK r26 o superior.
-- `ANDROID_HOME`/`ANDROID_SDK_ROOT` y `ANDROID_NDK_HOME` definidos.
-- Gradle 8.x (el wrapper se añade al generar el proyecto; ver `android/`).
+- JDK 17, Android SDK (platform 34 + build-tools 34) + NDK 26.3.11579264
+  (pineado en `app/build.gradle.kts`) + CMake 3.22.1 del SDK.
+- `ANDROID_HOME`/`ANDROID_SDK_ROOT` definidos.
+- Gradle ≥ 8.7 instalado (sin wrapper en el repo; el CI descarga 8.10.2).
 
 ## 2. Compilar e instalar
 
 ```sh
 cd gta67/android
-./gradlew assembleDebug                      # libgta67.so (arm64-v8a) + APK
-./gradlew installDebug                       # instala en dispositivo USB
-adb shell am start -n com.gta67.game/.MainActivity
+gradle assembleDebug                         # libgta67.so (arm64-v8a) + APK
+gradle installDebug                          # instala en dispositivo USB
+adb shell am start -n com.gta67.app/android.app.NativeActivity
 ```
+
+> **CI**: cada push/PR que toque `gta67/` compila el APK automáticamente
+> (workflow `gta67-android`: JDK 17 + SDK 34 + NDK 26.3 + CMake 3.22 +
+> Gradle 8.10; sin wrapper en el repo). El APK queda en artefactos como
+> `gta67-debug-apk`. En local necesitas Gradle ≥ 8.7 instalado.
 
 El `CMakeLists.txt` de `app/src/main/cpp` compila **las mismas fuentes**
 de `core/` que el host más `platform/android` (GLES3/EGL, AAsset FS,
-táctil, `android_main`), y enlaza `EGL`, `GLESv3`, `log`, `android`.
+táctil, `android_main`, AAudio; el glue se compila dentro del `.so`),
+y enlaza `EGL`, `GLESv3`, `aaudio`, `log`, `android`.
 
 ## 3. Qué verás (corte experimental F11)
 

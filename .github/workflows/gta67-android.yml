@@ -1,0 +1,56 @@
+# GTA67 (motor limpio): APK debug con NDK (compilación REAL del código
+# Android: gles_device, aaudio_device, android_main, glue). Publica el APK
+# como artefacto. AGP 8.5.2 + Gradle 8.10 + JDK 17 + NDK 26.3 + CMake 3.22.
+name: gta67-android
+
+on:
+  push:
+    paths:
+      - "gta67/**"
+      - ".github/workflows/gta67-android.yml"
+  pull_request:
+    paths:
+      - "gta67/**"
+      - ".github/workflows/gta67-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages (platform + NDK + CMake)
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;26.3.11579264" "cmake;3.22.1"
+
+      - name: Install Gradle 8.10.2
+        run: |
+          curl -sSL -o /tmp/gradle.zip \
+            https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+          sudo mkdir -p /opt/gradle
+          sudo unzip -q -o /tmp/gradle.zip -d /opt/gradle
+          echo "/opt/gradle/gradle-8.10.2/bin" >> "$GITHUB_PATH"
+
+      - name: Build debug APK
+        run: gradle assembleDebug -p gta67/android --console=plain
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta67-debug-apk
+          path: gta67/android/app/build/outputs/apk/debug/app-debug.apk

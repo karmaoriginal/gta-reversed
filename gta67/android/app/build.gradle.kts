@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.gta67.app"
     compileSdk = 34
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "com.gta67.app"
