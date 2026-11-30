@@ -7,6 +7,8 @@ add_executable(test_core
   test_clock.cpp
   test_module.cpp
   test_log.cpp
+  test_keygen.cpp
+  test_gxt.cpp
 )
 target_link_libraries(test_core PRIVATE gta67_core)
 add_test(NAME core COMMAND test_core)
