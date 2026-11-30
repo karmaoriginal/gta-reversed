@@ -7,6 +7,11 @@ add_library(gta67_core STATIC
   src/module.cpp
   src/resources.cpp
   src/streaming.cpp
+  src/lights.cpp
+  src/camera.cpp
+  src/particles.cpp
+  src/shaders.cpp
+  src/renderer.cpp
 )
 target_include_directories(gta67_core PUBLIC include)
 target_compile_features(gta67_core PUBLIC cxx_std_20)
