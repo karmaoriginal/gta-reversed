@@ -57,6 +57,7 @@ World::Sector World::buildSector(SectorCoord c) {
   // Suelo del sector: losa fina con la cara superior en y=0.
   {
     StaticObject g;
+    g.ground = true;
     const math::Mat4f t = math::Mat4f::translation({org.x, -1.0f, org.z});
     const math::Mat4f sc = math::Mat4f::scaling({kSectorSize, 1.0f, kSectorSize});
     g.transform = t * sc;
@@ -118,10 +119,23 @@ void World::update(const math::Vec3f& cameraPos) {
   }
 }
 
-void World::render(gfx::Renderer& renderer, const gfx::Material& mat) {
+void World::render(gfx::Renderer& renderer, const gfx::Material& mat,
+                    const math::Vec3f& cameraPos) {
+  lodSkipped_ = 0;
   for (const auto& kv : sectors_) {
     const Sector& s = kv.second;
-    for (const auto& o : s.objects) renderer.drawMesh(unitBox_, mat, o.transform, o.boundRadius);
+    for (const auto& o : s.objects) {
+      if (!o.ground && renderDist_ > 0) {
+        const float dx = o.transform.m[3] - cameraPos.x;
+        const float dz = o.transform.m[11] - cameraPos.z;
+        const float d = std::sqrt(dx * dx + dz * dz);
+        if (d > renderDist_ + o.boundRadius) {
+          ++lodSkipped_;
+          continue;
+        }
+      }
+      renderer.drawMesh(unitBox_, mat, o.transform, o.boundRadius);
+    }
     if (s.landmark != res::kInvalidStream && sm_) {
       if (auto r = sm_->get(s.landmark)) {
         const math::Mat4f m = math::Mat4f::translation({64.0f, 0.0f, 64.0f}) *

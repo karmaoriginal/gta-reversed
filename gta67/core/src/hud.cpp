@@ -130,6 +130,7 @@ void Hud::render(gfx::Renderer& renderer, std::uint32_t screenW, std::uint32_t s
     if (tex_ != hal::kInvalidTexture) renderer.destroyTexture(tex_);
     tex_ = renderer.createTexture(w_, h_, canvas_);
     dirty_ = false;
+    ++uploads_;
   }
   if (tex_ != hal::kInvalidTexture)
     renderer.drawTexturedQuad2D(tex_, 0, 0, static_cast<float>(screenW),

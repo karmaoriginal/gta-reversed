@@ -68,6 +68,14 @@ void Renderer::endFrame() {
   inFrame_ = false;
 }
 
+bool Renderer::overBudget() {
+  if (maxDraws_ > 0 && stats_.draws >= maxDraws_) {
+    ++stats_.skipped;
+    return true;
+  }
+  return false;
+}
+
 bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
                         const math::Mat4f& model, float boundRadius) {
   if (!inFrame_) return false;
@@ -82,6 +90,7 @@ bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
       return true;  // descartado: éxito sin dibujar
     }
   }
+  if (overBudget()) return true;
   colorScratch_.resize(verts * 4);
   const auto q = [](float v) -> std::uint8_t {
     return static_cast<std::uint8_t>(math::clampf(v, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -102,6 +111,7 @@ bool Renderer::drawMesh(const res::MeshData& mesh, const Material& mat,
 
 bool Renderer::drawSky() {
   if (!inFrame_) return false;
+  if (overBudget()) return true;
   // Triángulo fullscreen en NDC (z=0.99999, w=1): el backend lo pinta con
   // el degradado; aquí se emite la geometría con el color inferior.
   static const float kPos[9] = {-1, -1, 0.99999f, 3, -1, 0.99999f, -1, 3, 0.99999f};
@@ -119,6 +129,7 @@ bool Renderer::drawSky() {
 bool Renderer::drawParticles(const ParticlePool& pool) {
   if (!inFrame_) return false;
   if (pool.alive() == 0) return true;
+  if (overBudget()) return true;
   // Batch: un quad billboard por partícula orientado con la vista.
   // Right/up = filas 0 y 1 de la matriz view (row-major).
   const math::Mat4f& v = camera_.view();

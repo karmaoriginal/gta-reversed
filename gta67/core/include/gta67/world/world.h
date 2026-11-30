@@ -26,6 +26,7 @@ namespace world {
 struct StaticObject {
   math::Mat4f transform;  // escala + traslación sobre la caja unidad
   float boundRadius = 1.0f;
+  bool ground = false;  // losa de suelo (LOD: siempre se dibuja)
 };
 
 class World {
@@ -40,7 +41,12 @@ class World {
   // Asegura la ventana alrededor de la cámara y libera lo lejano.
   void update(const math::Vec3f& cameraPos);
   // Dibuja sectores cargados (requiere renderer dentro de frame).
-  void render(gfx::Renderer& renderer, const gfx::Material& mat);
+  // LOD: los edificios más allá de renderDistance no se dibujan (0 = infinito).
+  void render(gfx::Renderer& renderer, const gfx::Material& mat,
+              const math::Vec3f& cameraPos);
+  void setRenderDistance(float d) { renderDist_ = d < 0 ? 0 : d; }
+  float renderDistance() const { return renderDist_; }
+  std::size_t lastLodSkipped() const { return lodSkipped_; }
 
   std::size_t sectorCount() const { return sectors_.size(); }
   bool hasSector(SectorCoord c) const { return sectors_.count(c) != 0; }
@@ -63,6 +69,8 @@ class World {
   res::StreamingManager* sm_ = nullptr;
   std::uint64_t seed_ = 0x67;
   int loadRadius_ = 1;
+  float renderDist_ = 600.0f;
+  std::size_t lodSkipped_ = 0;
   res::MeshData unitBox_;
   std::unordered_map<SectorCoord, Sector, SectorCoordHash> sectors_;
 };

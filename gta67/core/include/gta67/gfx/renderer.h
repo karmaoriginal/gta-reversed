@@ -41,6 +41,7 @@ struct DrawStats {
   std::uint32_t draws = 0;
   std::uint32_t triangles = 0;
   std::uint32_t culled = 0;
+  std::uint32_t skipped = 0;  // descartados por presupuesto (F10)
   void reset() { *this = DrawStats{}; }
 };
 
@@ -72,6 +73,9 @@ class Renderer {
 
   const DrawStats& stats() const { return stats_; }
   const hal::GfxStats& deviceStats() const { return deviceStats_; }
+  // Presupuesto de draws 3D por frame (0 = ilimitado). El HUD 2D está exento.
+  void setMaxDraws(std::uint32_t n) { maxDraws_ = n; }
+  std::uint32_t maxDraws() const { return maxDraws_; }
   bool ready() const { return ready_; }
 
  private:
@@ -79,6 +83,8 @@ class Renderer {
   Camera camera_;
   math::Mat4f viewProj_;
   std::uint32_t fbW_ = 0, fbH_ = 0;
+  std::uint32_t maxDraws_ = 0;
+  bool overBudget();  // cuenta skipped si se excede
   DrawStats stats_;
   hal::GfxStats deviceStats_{};
   std::vector<std::uint8_t> colorScratch_;

@@ -161,7 +161,7 @@ void Game::render() {
   fp.skyBottom = dayNight_.state().skyBottom;
   renderer_.beginFrame(fp);
   renderer_.drawSky();
-  world_.render(renderer_, solidMat_);
+  world_.render(renderer_, solidMat_, camera_.position());
   // Jugador.
   if (player_.mode() == PlayerMode::Foot) {
     const math::Vec3f p = player_.pos();
@@ -198,27 +198,31 @@ void Game::render() {
                           math::Mat4f::scaling({0.8f, 1.8f, 0.8f});
     renderer_.drawMesh(boxMesh_, solidMat_, m, 2.0f);
   }
-  // HUD.
-  hud_.clear();
-  hud_.drawStatus(stats_.money, wanted_.level(), 1.0f);
-  if (const Objective* o = missions_.currentObjective()) hud_.drawObjective(o->text);
-  if (player_.mode() == PlayerMode::Vehicle && player_.vehicleIndex() >= 0) {
-    hud_.drawSpeed(std::fabs(vehicles_[static_cast<std::size_t>(player_.vehicleIndex())].speed()) *
-                   3.6f);
+  // HUD (redibujo a 15 Hz; la subida va solo si cambió).
+  if (stats_.playtime - lastHudDraw_ >= 1.0f / 15.0f) {
+    lastHudDraw_ = stats_.playtime;
+    hud_.clear();
+    hud_.drawStatus(stats_.money, wanted_.level(), 1.0f);
+    if (const Objective* o = missions_.currentObjective()) hud_.drawObjective(o->text);
+    if (player_.mode() == PlayerMode::Vehicle && player_.vehicleIndex() >= 0) {
+      hud_.drawSpeed(
+          std::fabs(vehicles_[static_cast<std::size_t>(player_.vehicleIndex())].speed()) * 3.6f);
+    }
+    {
+      std::vector<ui::MapDot> dots;
+      const math::Vec3f pp = player_.pos();
+      for (const auto& v : vehicles_)
+        dots.push_back({v.pos().x - pp.x, v.pos().z - pp.z, 0x33AAFFFFu});
+      for (std::size_t i = 0; i < wanted_.activeCops(); ++i)
+        dots.push_back(
+            {wanted_.cop(i).pos().x - pp.x, wanted_.cop(i).pos().z - pp.z, 0xFF3333FFu});
+      if (const Objective* o = missions_.currentObjective())
+        if (o->type == ObjectiveType::Reach || o->type == ObjectiveType::TimedReach)
+          dots.push_back({o->pos.x - pp.x, o->pos.z - pp.z, 0xFFFF33FFu});
+      hud_.drawMinimap(60, 60, 44, camHeading_, dots);
+    }
+    hud_.drawTouchControls();
   }
-  {
-    std::vector<ui::MapDot> dots;
-    const math::Vec3f pp = player_.pos();
-    for (const auto& v : vehicles_)
-      dots.push_back({v.pos().x - pp.x, v.pos().z - pp.z, 0x33AAFFFFu});
-    for (std::size_t i = 0; i < wanted_.activeCops(); ++i)
-      dots.push_back({wanted_.cop(i).pos().x - pp.x, wanted_.cop(i).pos().z - pp.z, 0xFF3333FFu});
-    if (const Objective* o = missions_.currentObjective())
-      if (o->type == ObjectiveType::Reach || o->type == ObjectiveType::TimedReach)
-        dots.push_back({o->pos.x - pp.x, o->pos.z - pp.z, 0xFFFF33FFu});
-    hud_.drawMinimap(60, 60, 44, camHeading_, dots);
-  }
-  hud_.drawTouchControls();
   hud_.render(renderer_, screenW_, screenH_);
   renderer_.endFrame();
   ++stats_.frames;

@@ -44,7 +44,8 @@ class Hud {
   void release(gfx::Renderer& renderer);  // libera la textura (shutdown)
 
   hal::TextureId texture() const { return tex_; }
-  std::size_t pixelCount() const;  // píxeles no transparentes (tests)
+  std::size_t uploads() const { return uploads_; }  // subidas acumuladas (tests/F10)
+  std::size_t pixelCount() const;                   // píxeles no transparentes (tests)
   std::uint32_t canvasW() const { return w_; }
   std::uint32_t canvasH() const { return h_; }
 
@@ -53,6 +54,7 @@ class Hud {
   std::vector<std::uint8_t> canvas_;
   hal::TextureId tex_ = hal::kInvalidTexture;
   bool dirty_ = true;
+  std::size_t uploads_ = 0;
   float health_ = 1.0f;
 };
 

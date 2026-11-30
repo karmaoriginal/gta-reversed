@@ -81,6 +81,7 @@ class Game {
   gfx::Camera camera_;
   gfx::Renderer renderer_;
   ui::Hud hud_;
+  float lastHudDraw_ = -1.0f;  // throttle HUD a 15 Hz (F10)
   std::uint32_t screenW_ = 0, screenH_ = 0;
   gfx::Material solidMat_;
   res::MeshData boxMesh_;

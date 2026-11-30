@@ -116,7 +116,7 @@ TEST(World, StreamingAndRender) {
   fp.camera.lookAt({64, 120, 220}, {64, 0, 64}, {0, 1, 0});
   gta67::gfx::Material mat;
   renderer.beginFrame(fp);
-  f.world.render(renderer, mat);
+  f.world.render(renderer, mat, {64, 120, 220});
   renderer.endFrame();
   EXPECT_TRUE(renderer.stats().draws > 9u);  // suelos + edificios + hito
   EXPECT_TRUE(renderer.stats().triangles > 0u);
