@@ -1,0 +1,91 @@
+#pragma once
+
+// Game: orquestador jugable. Une mundo, jugador, tráfico, peatones,
+// búsqueda, misiones, día/noche y render en un bucle a paso fijo 50 Hz.
+// Portable: solo usa el HAL + core (mismo código en host y Android).
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gta67/actors/ped.h"
+#include "gta67/actors/traffic.h"
+#include "gta67/actors/wanted.h"
+#include "gta67/core/event.h"
+#include "gta67/game/mission.h"
+#include "gta67/game/player.h"
+#include "gta67/gfx/camera.h"
+#include "gta67/gfx/lights.h"
+#include "gta67/gfx/material.h"
+#include "gta67/gfx/particles.h"
+#include "gta67/gfx/renderer.h"
+#include "gta67/hal/hal.h"
+#include "gta67/phys/collide.h"
+#include "gta67/res/formats.h"
+#include "gta67/res/resources.h"
+#include "gta67/res/streaming.h"
+#include "gta67/world/world.h"
+
+namespace gta67 {
+namespace game {
+
+struct GameStats {
+  int money = 0;
+  int missionsPassed = 0;
+  float playtime = 0.0f;
+  std::uint64_t frames = 0;
+  std::uint64_t simSteps = 0;
+};
+
+class Game {
+ public:
+  Game(hal::IFileSystem* fs, hal::IGraphicsDevice* gfx);
+  Game(const Game&) = delete;
+  Game& operator=(const Game&) = delete;
+
+  bool init(std::uint32_t width, std::uint32_t height, std::string* err = nullptr);
+  void shutdown();
+
+  // Un frame: dt real (s) + mando; por dentro acumula pasos fijos 50 Hz.
+  void frame(float dt, const hal::PadState& pad);
+  void render();
+
+  const GameStats& stats() const { return stats_; }
+  const Player& player() const { return player_; }
+  const MissionManager& missions() const { return missions_; }
+  MissionManager& missions() { return missions_; }
+  const actors::Wanted& wanted() const { return wanted_; }
+  const gfx::Camera& camera() const { return camera_; }
+  bool ready() const { return ready_; }
+
+ private:
+  void stepFixed(const hal::PadState& pad);
+  void buildSampleContent();
+
+  hal::IFileSystem* fs_ = nullptr;
+  hal::IGraphicsDevice* gfx_ = nullptr;
+  EventBus bus_;
+  res::ResourceManager res_;
+  res::StreamingManager sm_;
+  world::World world_;
+  Player player_;
+  actors::TrafficManager traffic_;
+  actors::Wanted wanted_;
+  std::vector<actors::Ped> peds_;
+  std::vector<phys::Vehicle> vehicles_;
+  MissionManager missions_;
+  gfx::DayNightCycle dayNight_;
+  gfx::Camera camera_;
+  gfx::Renderer renderer_;
+  gfx::Material solidMat_;
+  res::MeshData boxMesh_;
+  float camHeading_ = 0.0f;
+  float accumulator_ = 0.0f;
+  GameStats stats_;
+  int lastReward_ = 0;
+  bool ready_ = false;
+};
+
+}  // namespace game
+}  // namespace gta67

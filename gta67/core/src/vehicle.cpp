@@ -50,6 +50,7 @@ void Vehicle::update(float dt, const VehicleInput& in, std::span<const Aabb> col
   // Integración + colisión círculo vs AABB en planta.
   pos_ = pos_ + forward() * (speed_ * dt);
   pos_.y = 0.0f;
+  collided_ = false;
   for (const auto& c : colliders) {
     if (c.mx.y < 0.2f) continue;  // ignora suelo/losas bajas
     const float cx = math::clampf(pos_.x, c.mn.x, c.mx.x);
@@ -74,6 +75,7 @@ void Vehicle::update(float dt, const VehicleInput& in, std::span<const Aabb> col
       pos_.z += dz * push;
     }
     speed_ *= 0.25f;  // choque: pierde el 75%
+    collided_ = true;
     d = params_.radius;
   }
 }

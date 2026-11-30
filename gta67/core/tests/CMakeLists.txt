@@ -21,6 +21,7 @@ add_executable(test_platform
   test_world.cpp
   test_phys.cpp
   test_ai.cpp
+  test_game.cpp
 )
 target_link_libraries(test_platform PRIVATE gta67_core gta67_platform_hoststub)
 target_compile_definitions(test_platform PRIVATE

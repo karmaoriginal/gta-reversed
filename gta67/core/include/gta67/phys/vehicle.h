@@ -41,6 +41,8 @@ class Vehicle {
   float heading() const { return heading_; }
   float speed() const { return speed_; }
   math::Vec3f forward() const;
+  // true si el último update() chocó (gameplay: calor, daños).
+  bool collided() const { return collided_; }
   void teleport(const math::Vec3f& p, float heading);
 
  private:
@@ -48,6 +50,7 @@ class Vehicle {
   math::Vec3f pos_{0, 0, 0};
   float heading_ = 0.0f;  // 0 => +Z, crece hacia +X
   float speed_ = 0.0f;
+  bool collided_ = false;
 };
 
 }  // namespace phys

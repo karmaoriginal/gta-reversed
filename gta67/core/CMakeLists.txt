@@ -18,6 +18,9 @@ add_library(gta67_core STATIC
   src/ped.cpp
   src/traffic.cpp
   src/wanted.cpp
+  src/mission.cpp
+  src/player.cpp
+  src/game.cpp
 )
 target_include_directories(gta67_core PUBLIC include)
 target_compile_features(gta67_core PUBLIC cxx_std_20)
