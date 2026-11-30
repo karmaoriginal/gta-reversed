@@ -1,6 +1,7 @@
 # GTA67 (motor limpio): APK debug con NDK (compilación REAL del código
 # Android: gles_device, aaudio_device, android_main, glue). Publica el APK
 # como artefacto. AGP 8.5.2 + Gradle 8.10 + JDK 17 + NDK 26.3 + CMake 3.22.
+# Usa el Android SDK preinstalado en el runner (sin actions de terceros).
 name: gta67-android
 
 on:
@@ -28,15 +29,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install SDK packages (platform + NDK + CMake)
         run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" \
             "ndk;26.3.11579264" "cmake;3.22.1"
+          ls "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
 
       - name: Install Gradle 8.10.2
         run: |
