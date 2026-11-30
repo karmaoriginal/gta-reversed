@@ -10,7 +10,7 @@
 | F2 | Análisis/extracción GTA Reversed | **Hecha** | `docs/gta67/extraction-map.md` (Tasks 634/658 con hooks, Events 161/178, taxonomías). Adaptados+testeados: `util/keygen` (CRC32, verificado vs zlib) y `util/gxt` (52 entradas UTF-8). 24/24 tests host en verde |
 | F3 | Compatibilidad y recursos | **Hecha** | Lectores TGA/WAV/G67M/G67PAK + `ResourceManager` (caché) + `StreamingManager` (2 workers, eventos). Assets propios generados (`tools/gen_test_assets.py`, 80 KB). 30/30 tests host en verde |
 | F4 | Motor gráfico (GLES3 + lógica verificable host) | **Hecha** | BRDF GGX CPU + 8 shaders GLSL ES 3.0 embebidos, luces (4+2), niebla, día/noche, cámara+frustum, partículas CPU, `Renderer` sobre `IGraphicsDevice` con culling y stats. 37/37 tests host en verde |
-| F5 | Mundo y streaming | Pendiente | — |
+| F5 | Mundo y streaming | **Hecha** | Sectores 128 m, ciudad procedural determinista (splitmix64), ventana de carga Chebyshev sobre `StreamingManager`, hito async vía G67M real, render integrado con culling. 42/42 tests host en verde |
 | F6 | Física y vehículos | Pendiente | — |
 | F7 | IA | Pendiente | — |
 | F8 | Misiones y gameplay | Pendiente | — |

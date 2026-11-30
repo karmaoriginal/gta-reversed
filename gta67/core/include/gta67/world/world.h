@@ -1,0 +1,67 @@
+#pragma once
+
+// Mundo: rejilla de sectores con ciudad procedural determinista + ventana de
+// carga sobre StreamingManager. El sector (0,0) incluye un "hito" (landmark)
+// cuya malla se carga de verdad por el pipeline async (cube.g67m).
+//
+// Determinista: mismo mundo en host y Android para la misma semilla.
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "gta67/gfx/material.h"
+#include "gta67/gfx/renderer.h"
+#include "gta67/math/vec.h"
+#include "gta67/res/formats.h"
+#include "gta67/res/resources.h"
+#include "gta67/res/streaming.h"
+#include "gta67/world/sector.h"
+
+namespace gta67 {
+namespace world {
+
+struct StaticObject {
+  math::Mat4f transform;  // escala + traslación sobre la caja unidad
+  float boundRadius = 1.0f;
+};
+
+class World {
+ public:
+  World(res::ResourceManager* res, res::StreamingManager* sm, std::uint64_t seed = 0x67);
+  World(const World&) = delete;
+  World& operator=(const World&) = delete;
+
+  void setLoadRadius(int r);  // Chebyshev, 1 => 3x3 sectores
+  int loadRadius() const { return loadRadius_; }
+
+  // Asegura la ventana alrededor de la cámara y libera lo lejano.
+  void update(const math::Vec3f& cameraPos);
+  // Dibuja sectores cargados (requiere renderer dentro de frame).
+  void render(gfx::Renderer& renderer, const gfx::Material& mat);
+
+  std::size_t sectorCount() const { return sectors_.size(); }
+  bool hasSector(SectorCoord c) const { return sectors_.count(c) != 0; }
+  std::size_t objectCount() const;
+  bool landmarkReady() const;
+
+ private:
+  struct Sector {
+    SectorCoord coord;
+    std::vector<StaticObject> objects;
+    res::StreamHandle landmark = res::kInvalidStream;
+  };
+  Sector buildSector(SectorCoord c);
+  void releaseSector(Sector& s);
+
+  res::ResourceManager* res_ = nullptr;
+  res::StreamingManager* sm_ = nullptr;
+  std::uint64_t seed_ = 0x67;
+  int loadRadius_ = 1;
+  res::MeshData unitBox_;
+  std::unordered_map<SectorCoord, Sector, SectorCoordHash> sectors_;
+};
+
+}  // namespace world
+}  // namespace gta67
