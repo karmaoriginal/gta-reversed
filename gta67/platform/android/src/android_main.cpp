@@ -12,6 +12,7 @@
 
 #include "gta67/core/log.h"
 #include "gta67/game/game.h"
+#include "gta67/platform/android/aaudio_device.h"
 #include "gta67/platform/android/android_clock.h"
 #include "gta67/platform/android/android_fs.h"
 #include "gta67/platform/android/android_log.h"
@@ -24,6 +25,7 @@ struct App {
   std::unique_ptr<gta67::platform::AndroidFileSystem> fs;
   std::unique_ptr<gta67::platform::TouchInput> input;
   std::unique_ptr<gta67::platform::GlesDevice> gfx;
+  std::unique_ptr<gta67::platform::AaudioDevice> audio;
   std::unique_ptr<gta67::game::Game> game;
   gta67::platform::AndroidClock sysClock;
   bool windowReady = false;
@@ -49,6 +51,14 @@ void onAppCmd(android_app* app, int32_t cmd) {
           break;
         }
         g->game->missions().start("paseo");  // auto-arranque experimental
+        // Audio: el synth de Game usa el formato concedido por AAudio.
+        // Si falla, el juego sigue en silencio (audio_ nulo).
+        if (g->audio->init({44100, 2})) {
+          g->game->setAudioBackend(g->audio.get(), g->audio->actualRate(),
+                                   g->audio->actualChannels());
+        } else {
+          GTA67_LOG_ERROR("android: audio init failed, silent mode");
+        }
       } else {
         g->game->resize(w, h);
       }
@@ -119,6 +129,7 @@ void android_main(android_app* app) {
                                        : "/data/local/tmp");
   g.input = std::make_unique<gta67::platform::TouchInput>();
   g.gfx = std::make_unique<gta67::platform::GlesDevice>();
+  g.audio = std::make_unique<gta67::platform::AaudioDevice>();
   g.game = std::make_unique<gta67::game::Game>(g.fs.get(), g.gfx.get());
 
   int events = 0;

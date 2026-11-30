@@ -35,4 +35,5 @@ target_link_libraries(gta67 PRIVATE
   android
   EGL
   GLESv3
+  aaudio
 )

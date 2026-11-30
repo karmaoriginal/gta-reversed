@@ -4,6 +4,7 @@ if(NOT ANDROID)
 endif()
 
 add_library(gta67_platform_android STATIC
+  src/aaudio_device.cpp
   src/android_log.cpp
   src/android_fs.cpp
   src/touch_input.cpp

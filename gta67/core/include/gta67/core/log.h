@@ -47,5 +47,6 @@ constexpr int kErrAI = 6000;
 constexpr int kErrMission = 7000;
 constexpr int kErrUI = 8000;
 constexpr int kErrPlatform = 9000;
+constexpr int kErrAudio = 10000;
 
 }  // namespace gta67

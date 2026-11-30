@@ -23,15 +23,18 @@ táctil, `android_main`), y enlaza `EGL`, `GLESv3`, `log`, `android`.
 
 - Auto-arranque de la misión "paseo" con ciudad procedural, día/noche,
   tráfico, peatones, HUD (estado, objetivo, minimapa, controles táctiles).
-- Render **unlit**: albedo plano + texturas + cielo con degradado por
-  vértice + blending + depth. Sin PBR/fog/luces en GPU todavía.
+- Render dual (P1): ruta **lit** PBR (GGX + sol + 4 puntuales + fog +
+  emisión) para mundo/actores y ruta **unlit** para cielo/partículas/HUD.
+- Audio (P2): campana al superar misión, blip al subir wanted y loop de
+  motor con pitch según velocidad (vía AAudio, 44.1 kHz estéreo pedido).
 - Stick izquierdo = moverse/conducir, botones = acción/salto/freno;
   la misión "recadero" pide conducir al puerto (intersección E).
 
 ## 4. Checklist primera ejecución en dispositivo
 
 1. `adb logcat -s gta67:V` (o el tag que use `AndroidLog`): debe mostrar
-   `gta67 android boot (F11)`, `gles: init WxH` y `frame ...` cada 300.
+   `gta67 android boot (F11)`, `gles: init WxH`, `aaudio: init ...`
+   y `frame ...` cada 300.
 2. Sin surface (fondo): no debe crashear (no-ops seguros).
 3. Rotación/pausa/resume: `resize` + re-init de ventana sin crash.
 4. FPS: objetivo 30 estables a 720p (ver `perf-budget.md`; el coste CPU
@@ -42,16 +45,18 @@ táctil, `android_main`), y enlaza `EGL`, `GLESv3`, `log`, `android`.
 
 | Pieza                              | Estado host | En dispositivo |
 |------------------------------------|-------------|----------------|
-| core + Game + demo headless        | ✅ 73/73 + demo OK | igual código |
-| `gles_device.cpp` sintaxis/tipos   | ✅ `-c` contra stubs | ⚠️ sin probar |
+| core + Game + demo headless        | ✅ 97/97 + demo OK | igual código |
+| `gles_device.cpp` (lit PBR+unlit)  | ✅ `-c` contra stubs | ⚠️ sin probar |
+| `aaudio_device.cpp` (PCM I16)      | ✅ `-c` contra stubs | ⚠️ sin probar |
+| mixer/synth/WAV (mismo código)     | ✅ 20 tests + WAV real | igual código |
 | `android_main.cpp` (glue/Looper)   | ❌ exige NDK | ⚠️ sin probar |
 | Gradle/APK/arm64                   | ❌ sin SDK en sandbox | ⚠️ sin probar |
-| PBR GPU, fog, luces                | shaders validados | ❌ no cableado (futuro) |
 
 ## 6. Limitaciones conocidas del corte experimental
 
 - Sin avoidance peatonal ni navmesh: peatones/polis atraviesan edificios.
-- Sin audio (backend nulo) y sin guardado.
+- Sin guardado. Audio sin pausa: al pausar la app el loop de motor sigue
+  sonando (el HAL no tiene pausa; pendiente `suspend()/resume()`).
 - HUD táctil visual; el mapeo stick/botones vive en `touch_input.cpp`.
 - Primera compilación NDK puede pedir ajustes menores de toolchain
   (versiones Gradle/NDK): documentarlos aquí al probar.
