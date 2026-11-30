@@ -15,6 +15,9 @@ add_library(gta67_core STATIC
   src/world.cpp
   src/body.cpp
   src/vehicle.cpp
+  src/ped.cpp
+  src/traffic.cpp
+  src/wanted.cpp
 )
 target_include_directories(gta67_core PUBLIC include)
 target_compile_features(gta67_core PUBLIC cxx_std_20)
