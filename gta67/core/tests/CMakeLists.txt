@@ -1,0 +1,19 @@
+add_executable(test_core
+  main_core.cpp
+  test_math.cpp
+  test_config.cpp
+  test_event.cpp
+  test_entity.cpp
+  test_clock.cpp
+  test_module.cpp
+  test_log.cpp
+)
+target_link_libraries(test_core PRIVATE gta67_core)
+add_test(NAME core COMMAND test_core)
+
+add_executable(test_platform
+  main_core.cpp
+  test_platform.cpp
+)
+target_link_libraries(test_platform PRIVATE gta67_core gta67_platform_hoststub)
+add_test(NAME platform_hoststub COMMAND test_platform)

@@ -6,7 +6,7 @@
 | Fase | Alcance | Estado | Verificación |
 |---|---|---|---|
 | F0 | Fundación Android (declarada completa al inicio) | **AUSENTE → reconstruida mínimamente** | Ver `docs/F0_STATUS.md`. No existían artefactos en la rama; se creó base nueva documentada |
-| F1 | gta67_core: módulos, entidades, eventos, reloj, config, log, HAL, tests | Pendiente | — |
+| F1 | gta67_core: módulos, entidades, eventos, reloj, config, log, HAL, tests | **Hecha** | 19/19 tests host en verde (ctest), 0 warnings GCC12 `-Wall -Wextra -Wpedantic`. Esqueleto Android separado en `android/`+`platform/android/` (compilación NDK no verificable en sandbox) |
 | F2 | Análisis/extracción GTA Reversed | Pendiente | — |
 | F3 | Compatibilidad y recursos | Pendiente | — |
 | F4 | Motor gráfico (GLES3 + lógica verificable host) | Pendiente | — |
