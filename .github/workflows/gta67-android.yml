@@ -15,7 +15,7 @@ on:
       - ".github/workflows/gta67-android.yml"
 
 permissions:
-  contents: read
+  contents: write # para publicar el extracto del build como comentario del commit
 
 jobs:
   apk:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -48,7 +48,27 @@ jobs:
           echo "/opt/gradle/gradle-8.10.2/bin" >> "$GITHUB_PATH"
 
       - name: Build debug APK
-        run: gradle assembleDebug -p gta67/android --console=plain
+        run: |
+          set -o pipefail
+          gradle assembleDebug -p gta67/android --console=plain --stacktrace 2>&1 | tee build.log
+
+      - name: Report build excerpt as commit comment
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=gta67/android/app/build/outputs/apk/debug/app-debug.apk
+          if [ -f "$APK" ]; then
+            SIZE=$(stat -c%s "$APK")
+            SO=$(find gta67/android/app/build -name "libgta67.so" | head -1)
+            SOSIZE=$([ -n "$SO" ] && stat -c%s "$SO" || echo "?")
+            BODY="gta67-android OK: app-debug.apk ${SIZE} bytes, libgta67.so ${SOSIZE} bytes."
+          else
+            BODY="gta67-android FAIL: no APK. Tail de build.log:\n\`\`\`\n$(tail -c 20000 build.log)\n\`\`\`"
+          fi
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -f body="$BODY" > /dev/null
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

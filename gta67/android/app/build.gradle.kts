@@ -15,13 +15,13 @@ android {
         versionName = "0.1.0-exp"
 
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters.add("arm64-v8a")
         }
         externalNativeBuild {
             cmake {
-                arguments += "-DANDROID_STL=c++_shared"
-                arguments += "-DGTA67_BUILD_TESTS=OFF"
-                cppFlags += "-std=c++20"
+                arguments.add("-DANDROID_STL=c++_shared")
+                arguments.add("-DGTA67_BUILD_TESTS=OFF")
+                cppFlags.add("-std=c++20")
             }
         }
     }
@@ -29,7 +29,6 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
-            isJniDebuggable = true
         }
         release {
             isMinifyEnabled = false
