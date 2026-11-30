@@ -16,6 +16,7 @@ add_test(NAME core COMMAND test_core)
 
 add_executable(test_platform
   main_core.cpp
+  test_audio_sink.cpp
   test_platform.cpp
   test_res.cpp
   test_gfx.cpp

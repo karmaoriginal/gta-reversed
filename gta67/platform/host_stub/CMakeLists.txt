@@ -1,5 +1,6 @@
 # Implementación de la HAL para host (tests): sin dependencias de plataforma.
 add_library(gta67_platform_hoststub STATIC
+  src/file_audio.cpp
   src/host_fs.cpp
   src/null_audio.cpp
   src/null_graphics.cpp

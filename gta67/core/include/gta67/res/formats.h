@@ -133,6 +133,52 @@ inline bool decodeWAV(std::span<const std::uint8_t> file, PcmAudio& out,
   return true;
 }
 
+// Codifica PCM16 intercalado a WAV/RIFF (mono/estéreo). Inverso exacto de
+// decodeWAV para 16 bits; se usa para el sink de fichero en host y tests.
+inline bool encodeWAV(std::span<const std::int16_t> pcm, std::uint32_t sampleRate,
+                      std::uint16_t channels, std::vector<std::uint8_t>& out,
+                      std::string* err = nullptr) {
+  auto fail = [&](const char* m) {
+    if (err) *err = m;
+    return false;
+  };
+  if (channels == 0 || channels > 2) return fail("wav: only mono/stereo");
+  if (sampleRate == 0 || sampleRate > 192000) return fail("wav: bad rate");
+  if (pcm.size() % channels != 0) return fail("wav: pcm/channels mismatch");
+  const std::uint32_t dataLen = static_cast<std::uint32_t>(pcm.size() * 2);
+  const std::uint32_t byteRate = sampleRate * channels * 2;
+  out.clear();
+  out.reserve(44 + dataLen);
+  auto u32 = [&](std::uint32_t v) {
+    out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFF));
+  };
+  auto u16 = [&](std::uint16_t v) {
+    out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+  };
+  auto tag = [&](const char* t) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::uint8_t>(t[i]));
+  };
+  tag("RIFF");
+  u32(36 + dataLen);
+  tag("WAVE");
+  tag("fmt ");
+  u32(16);
+  u16(1);
+  u16(channels);
+  u32(sampleRate);
+  u32(byteRate);
+  u16(static_cast<std::uint16_t>(channels * 2));
+  u16(16);
+  tag("data");
+  u32(dataLen);
+  for (auto s : pcm) u16(static_cast<std::uint16_t>(s));
+  return true;
+}
+
 struct MeshData {
   std::vector<float> positions;  // xyz
   std::vector<float> normals;    // xyz
