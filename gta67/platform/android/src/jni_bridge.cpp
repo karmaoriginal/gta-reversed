@@ -22,4 +22,4 @@ JNIEXPORT void JNICALL Java_com_gta67_app_Gta67Native_nativeReserved(JNIEnv* env
   (void)env;
 }
 
-}  // namespace extern "C" — (nota: bloque extern "C" correcto)
+}  // extern "C"
