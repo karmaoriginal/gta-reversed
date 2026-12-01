@@ -40,7 +40,7 @@ gta67::hal::PadState steerFoot(const gta67::math::Vec3f& from,
   const float d = std::sqrt(dx * dx + dz * dz);
   if (d < 0.5f) return pad;
   const float fx = std::sin(camH), fz = std::cos(camH);
-  pad.leftX = (dx / d) * fz + (dz / d) * -fx;
+  pad.leftX = (dx / d) * -fz + (dz / d) * fx;  // derecha = (-fz, +fx)
   pad.leftY = -((dx / d) * fx + (dz / d) * fz);
   pad.sprint = d > 8.0f;
   return pad;
@@ -100,7 +100,7 @@ int main() {
       const float dx = tgt.x - ppos.x, dz = tgt.z - ppos.z;
       const float d = std::sqrt(dx * dx + dz * dz);
       const float diff = wrapAngle(std::atan2(dx, dz) - game.player().heading());
-      pad.leftX = gta67::math::clampf(diff * 1.8f, -1.0f, 1.0f);
+      pad.leftX = gta67::math::clampf(-diff * 1.8f, -1.0f, 1.0f);  // steer>0 = izq
       bool corner = false;
       if (wp + 1 < route.size() && d < 30.0f) {
         const float nx = route[wp + 1].x - tgt.x, nz = route[wp + 1].z - tgt.z;

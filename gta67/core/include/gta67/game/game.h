@@ -72,6 +72,7 @@ class Game {
 
  private:
   void stepFixed(const hal::PadState& pad);
+  void sizeHud(std::uint32_t width, std::uint32_t height);
   void buildSampleContent();
   void playOneShot(const std::vector<std::int16_t>& pcm);
   void updateEngineSound();
@@ -95,8 +96,13 @@ class Game {
   float lastHudDraw_ = -1.0f;  // throttle HUD a 15 Hz (F10)
   std::uint32_t screenW_ = 0, screenH_ = 0;
   gfx::Material solidMat_;
+  gfx::Material playerMat_, copMat_;  // actor local + polis
+  gfx::Material pedMats_[4];          // peatones variados
+  gfx::Material carMats_[6];          // coches variados
   res::MeshData boxMesh_;
   float camHeading_ = 0.0f;
+  float camElev_ = 4.5f;  // altura de cámara (stick derecho vertical)
+  hal::PadState lastPad_;  // último mando (el HUD dibuja stick/botones)
   float accumulator_ = 0.0f;
   GameStats stats_;
   int lastReward_ = 0;

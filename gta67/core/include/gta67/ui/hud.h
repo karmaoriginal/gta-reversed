@@ -26,6 +26,11 @@ class Hud {
   Hud& operator=(const Hud&) = delete;
 
   void clear();
+  // Re-dimensiona el lienzo (el llamante debe liberar la textura primero con
+  // release(): la textura vieja tiene otro tamaño). Mantiene el aspecto de
+  // pantalla para no estirar: el llamante pasa w/h con el mismo aspecto.
+  void resize(std::uint32_t canvasW, std::uint32_t canvasH);
+  float uiScale() const { return static_cast<float>(h_) / 270.0f; }
   void text(int x, int y, const std::string& s, std::uint32_t rgba, int scale = 2);
   void rect(int x, int y, int w, int h, std::uint32_t rgba);
   void circle(int cx, int cy, int r, std::uint32_t rgba, bool fill = true);
@@ -37,7 +42,11 @@ class Hud {
   void drawSpeed(float kmh);
   void drawMinimap(int cx, int cy, int r, float playerHeading,
                    const std::vector<MapDot>& dots);
-  void drawTouchControls();  // guías visuales (el input real va por IInput)
+  // Stick + botones según touch_layout.h (mismas zonas que el input real):
+  // el knob sigue al stick y los botones se encienden al pulsarse.
+  // inVehicle muestra el freno de mano (B). Sin args = guías neutras.
+  void drawTouchControls(const hal::PadState& pad = hal::PadState(),
+                         bool inVehicle = false);
 
   // Sube la textura si cambió y dibuja: capa texto + barras. Requiere frame.
   void render(gfx::Renderer& renderer, std::uint32_t screenW, std::uint32_t screenH);
@@ -50,6 +59,7 @@ class Hud {
   std::uint32_t canvasH() const { return h_; }
 
  private:
+  int textScale() const;  // escala de texto según altura (2 en 270p, 3 en 540p)
   std::uint32_t w_ = 480, h_ = 270;
   std::vector<std::uint8_t> canvas_;
   hal::TextureId tex_ = hal::kInvalidTexture;

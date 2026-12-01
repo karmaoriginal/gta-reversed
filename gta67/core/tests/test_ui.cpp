@@ -11,6 +11,7 @@
 #include "gta67/ui/font.h"
 #include "gta67/ui/hud.h"
 #include "gta67/ui/menu.h"
+#include "gta67/ui/touch_layout.h"
 
 TEST(Ui, FontCoverage) {
   const std::string all = " !$%+-./0123456789:<>?ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -132,4 +133,59 @@ TEST(Ui, GameHud) {
   EXPECT_TRUE(game.hud().pixelCount() > 100u);  // estado+objetivo+mapa+controles
   EXPECT_NE(game.hud().texture(), gta67::hal::kInvalidTexture);
   game.shutdown();
+}
+
+TEST(Ui, TouchLayoutZones) {
+  gta67::ui::TouchLayout l(480.0f, 270.0f);
+  EXPECT_FLOAT_EQ(l.u(), 1.0f);
+  const gta67::ui::TouchCircle st = l.stick();
+  EXPECT_FLOAT_EQ(st.cx, 60.0f);
+  EXPECT_FLOAT_EQ(st.cy, 200.0f);
+  EXPECT_FLOAT_EQ(st.r, 34.0f);
+  const gta67::ui::TouchCircle mm = l.minimap();
+  EXPECT_FLOAT_EQ(mm.cx, 60.0f);
+  EXPECT_FLOAT_EQ(mm.cy, 100.0f);
+  EXPECT_FLOAT_EQ(mm.r, 44.0f);
+  // El minimapa NO tapa los textos (el objetivo 270p termina en y=44).
+  EXPECT_TRUE(mm.cy - mm.r > 44.0f);
+  using gta67::ui::TouchZone;
+  using gta67::ui::classifyTouch;
+  EXPECT_TRUE(classifyTouch(l, 60, 200, false) == TouchZone::Stick);
+  EXPECT_TRUE(classifyTouch(l, 420, 200, false) == TouchZone::Jump);
+  EXPECT_TRUE(classifyTouch(l, 350, 210, false) == TouchZone::Enter);
+  EXPECT_TRUE(classifyTouch(l, 355, 145, false) == TouchZone::Sprint);
+  EXPECT_TRUE(classifyTouch(l, 420, 110, true) == TouchZone::Brake);
+  EXPECT_TRUE(classifyTouch(l, 420, 110, false) == TouchZone::Camera);
+  EXPECT_TRUE(classifyTouch(l, 60, 100, false) == TouchZone::Minimap);
+  EXPECT_TRUE(classifyTouch(l, 400, 40, false) == TouchZone::Camera);
+  EXPECT_TRUE(classifyTouch(l, 120, 40, false) == TouchZone::Stick);
+  // Botones sin solape entre sí.
+  const gta67::ui::TouchCircle b[4] = {l.btnJump(), l.btnEnter(), l.btnSprint(), l.btnBrake()};
+  for (int i = 0; i < 4; ++i)
+    for (int j = i + 1; j < 4; ++j) {
+      const float dx = b[i].cx - b[j].cx, dy = b[i].cy - b[j].cy;
+      EXPECT_TRUE(dx * dx + dy * dy > (b[i].r + b[j].r) * (b[i].r + b[j].r));
+    }
+}
+
+TEST(Ui, HudResize) {
+  gta67::ui::Hud hud;  // 480x270
+  EXPECT_EQ(hud.canvasW(), 480u);
+  EXPECT_EQ(hud.canvasH(), 270u);
+  hud.resize(1170, 540);
+  EXPECT_EQ(hud.canvasW(), 1170u);
+  EXPECT_EQ(hud.canvasH(), 540u);
+  EXPECT_EQ(hud.pixelCount(), 0u);
+  hud.drawStatus(1234, 0, 1.0f);
+  hud.drawObjective("VE A LA AVENIDA");
+  hud.drawMinimap(120, 200, 88, 0.0f, {});
+  gta67::hal::PadState pad;
+  pad.leftX = 0.5f;
+  pad.leftY = -0.5f;
+  pad.jump = true;
+  hud.drawTouchControls(pad, true);
+  EXPECT_TRUE(hud.pixelCount() > 500u);
+  hud.resize(0, 0);  // no falla
+  EXPECT_EQ(hud.canvasW(), 1u);
+  EXPECT_EQ(hud.canvasH(), 1u);
 }

@@ -30,8 +30,9 @@ void Player::update(float dt, const hal::PadState& pad, float camHeading,
 
   if (mode_ == PlayerMode::Foot) {
     // Movimiento relativo a cámara: stick arriba (-Y) = avanzar.
+    // Derecha de pantalla = f x up = (-fz, 0, +fx) (lookAt usa s=cross(f,up)).
     const float fx = std::sin(camHeading), fz = std::cos(camHeading);
-    const float rx = fz, rz = -fx;
+    const float rx = -fz, rz = fx;
     const float mag = std::sqrt(pad.leftX * pad.leftX + pad.leftY * pad.leftY);
     math::Vec3f wish{0, 0, 0};
     if (mag > 0.15f) {
@@ -76,7 +77,10 @@ void Player::update(float dt, const hal::PadState& pad, float camHeading,
     phys::Vehicle& v = vehicles[static_cast<std::size_t>(vehicleIdx_)];
     phys::VehicleInput in;
     in.throttle = math::clampf(-pad.leftY, -1.0f, 1.0f);
-    in.steer = math::clampf(pad.leftX, -1.0f, 1.0f);
+    // Steer>0 aumenta el heading, que gira hacia la IZQUIERDA de pantalla
+    // (forward=(sin h, cos h), derecha=(-cos h, +sin h)): se niega para que
+    // stick-derecha = girar a la derecha. La física (Vehicle) no cambia.
+    in.steer = math::clampf(-pad.leftX, -1.0f, 1.0f);
     in.handbrake = pad.handbrake;
     v.update(dt, in, colliders);
     heading_ = v.heading();

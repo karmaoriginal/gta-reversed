@@ -36,7 +36,8 @@ gta67::hal::PadState steerFoot(const gta67::math::Vec3f& from,
   const float d = std::sqrt(dx * dx + dz * dz);
   if (d < 0.5f) return pad;
   const float fx = std::sin(camH), fz = std::cos(camH);
-  pad.leftX = (dx / d) * fz + (dz / d) * -fx;
+  // Derecha de pantalla = (-fz, +fx). (Antes estaba negada: bug de strafe.)
+  pad.leftX = (dx / d) * -fz + (dz / d) * fx;
   pad.leftY = -((dx / d) * fx + (dz / d) * fz);
   pad.sprint = d > 8.0f;
   return pad;
@@ -293,7 +294,8 @@ TEST(Game, GameAudioChimeOnPass) {
       const float dx = tgt.x - ppos.x, dz = tgt.z - ppos.z;
       const float d = std::sqrt(dx * dx + dz * dz);
       const float diff = wrapAngle(std::atan2(dx, dz) - game.player().heading());
-      pad.leftX = gta67::math::clampf(diff * 1.8f, -1.0f, 1.0f);
+      // Steer>0 gira a la izquierda de pantalla: se niega (ver player.cpp).
+      pad.leftX = gta67::math::clampf(-diff * 1.8f, -1.0f, 1.0f);
       bool corner = false;
       if (wp + 1 < route.size() && d < 30.0f) {
         const float nx = route[wp + 1].x - tgt.x, nz = route[wp + 1].z - tgt.z;
@@ -321,5 +323,66 @@ TEST(Game, GameAudioChimeOnPass) {
   EXPECT_EQ(loops, 1);          // motor
   EXPECT_TRUE(oneShots >= 1);   // campana (+posible blip de wanted)
   EXPECT_EQ(game.stats().missionsPassed, 1);
+  game.shutdown();
+}
+
+TEST(Game, StrafeRightMovesScreenRight) {
+  // Rumbo cámara 0: mirar +Z => derecha de pantalla = -X.
+  gta67::game::Player p;
+  p.spawn({0, 5, 0});
+  std::vector<gta67::phys::Vehicle> noCars;
+  gta67::hal::PadState idle;
+  for (int i = 0; i < 60; ++i) p.update(gta67::phys::kFixedDt, idle, 0.0f, kGround, noCars);
+  gta67::hal::PadState pad;
+  pad.leftX = 1.0f;  // stick derecha
+  for (int i = 0; i < 100; ++i) p.update(gta67::phys::kFixedDt, pad, 0.0f, kGround, noCars);
+  EXPECT_TRUE(p.pos().x < -1.0f);  // -X = derecha de pantalla
+  EXPECT_TRUE(std::fabs(p.pos().z) < 0.5f);
+}
+
+TEST(Game, SteerRightTurnsScreenRight) {
+  // A rumbo 0 (+Z), girar a la derecha de pantalla (-X) = heading negativo.
+  gta67::game::Player p;
+  p.spawn({0, 0.9f, 0});
+  std::vector<gta67::phys::Vehicle> cars(1);
+  cars[0].teleport({2, 0, 0}, 0.0f);
+  gta67::hal::PadState enter;
+  enter.enterExit = true;
+  p.update(gta67::phys::kFixedDt, enter, 0.0f, kGround, cars);
+  EXPECT_TRUE(p.mode() == gta67::game::PlayerMode::Vehicle);
+  gta67::hal::PadState drive;
+  drive.leftY = -1.0f;  // gas
+  drive.leftX = 1.0f;   // derecha
+  for (int i = 0; i < 150; ++i) p.update(gta67::phys::kFixedDt, drive, 0.0f, kGround, cars);
+  EXPECT_TRUE(cars[0].speed() > 3.0f);
+  EXPECT_TRUE(p.heading() < -0.1f);  // gira a la derecha de pantalla
+}
+
+TEST(Game, CameraDragLooksRight) {
+  gta67::platform::HostFileSystem fs(GTA67_TEST_ASSETS, GTA67_TEST_ASSETS);
+  gta67::platform::NullGraphics null;
+  gta67::game::Game game(&fs, &null);
+  EXPECT_TRUE(game.init(320, 240));
+  const float h0 = game.camHeading();
+  gta67::hal::PadState pad;
+  pad.rightX = 1.0f;  // arrastrar derecha
+  for (int i = 0; i < 60; ++i) game.frame(1.0f / 60.0f, pad);
+  // Mirar a la derecha de pantalla = heading menor (forward gira hacia -X).
+  EXPECT_TRUE(game.camHeading() < h0 - 0.5f);
+  game.shutdown();
+}
+
+TEST(Game, CameraDragUpRaises) {
+  gta67::platform::HostFileSystem fs(GTA67_TEST_ASSETS, GTA67_TEST_ASSETS);
+  gta67::platform::NullGraphics null;
+  gta67::game::Game game(&fs, &null);
+  EXPECT_TRUE(game.init(320, 240));
+  gta67::hal::PadState idle;
+  for (int i = 0; i < 60; ++i) game.frame(1.0f / 60.0f, idle);  // cae al suelo
+  const float y0 = game.camera().position().y;
+  gta67::hal::PadState pad;
+  pad.rightY = -1.0f;  // arrastrar arriba
+  for (int i = 0; i < 60; ++i) game.frame(1.0f / 60.0f, pad);
+  EXPECT_TRUE(game.camera().position().y > y0 + 2.0f);
   game.shutdown();
 }

@@ -27,6 +27,19 @@ struct StaticObject {
   math::Mat4f transform;  // escala + traslación sobre la caja unidad
   float boundRadius = 1.0f;
   bool ground = false;  // losa de suelo (LOD: siempre se dibuja)
+  // Índice a la paleta del mundo (ver World::Palette): 0 suelo, 1 acera,
+  // 2..9 fachadas, 10 línea vial. Solo visual (sin colisión salvo suelo).
+  std::uint8_t tag = 0;
+  bool detail = false;  // se omite a lo lejos (líneas viales)
+};
+
+// Paleta de materiales del mundo (una por tag). Los colores se eligen una vez
+// por partida; cada objeto sigue siendo 1 draw con su propio material.
+struct WorldPalette {
+  gfx::Material ground;    // tag 0: asfalto
+  gfx::Material sidewalk;  // tag 1: acera
+  gfx::Material facade[8];  // tags 2..9: fachadas variadas
+  gfx::Material roadLine;  // tag 10: línea central
 };
 
 class World {
@@ -44,6 +57,7 @@ class World {
   // LOD: los edificios más allá de renderDistance no se dibujan (0 = infinito).
   void render(gfx::Renderer& renderer, const gfx::Material& mat,
               const math::Vec3f& cameraPos);
+  const WorldPalette& palette() const { return palette_; }
   void setRenderDistance(float d) { renderDist_ = d < 0 ? 0 : d; }
   float renderDistance() const { return renderDist_; }
   std::size_t lastLodSkipped() const { return lodSkipped_; }
@@ -72,6 +86,7 @@ class World {
   float renderDist_ = 600.0f;
   std::size_t lodSkipped_ = 0;
   res::MeshData unitBox_;
+  WorldPalette palette_;
   std::unordered_map<SectorCoord, Sector, SectorCoordHash> sectors_;
 };
 

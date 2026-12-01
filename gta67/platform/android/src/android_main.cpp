@@ -151,6 +151,7 @@ void android_main(android_app* app) {
     if (dt < 0) dt = 0;
     gta67::hal::PadState pad, pad2;
     gta67::hal::SystemKeys sys;
+    g.input->setInVehicle(g.game->player().mode() == gta67::game::PlayerMode::Vehicle);
     g.input->poll(pad, pad2, sys);
     g.game->frame(dt, pad);
     if (++frame % 300 == 0) {

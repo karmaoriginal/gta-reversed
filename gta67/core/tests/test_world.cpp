@@ -127,3 +127,15 @@ TEST(World, StreamingAndRender) {
   EXPECT_EQ(f.sm.usedBytes(), 0u);
   EXPECT_FALSE(f.world.landmarkReady());
 }
+
+TEST(World, StreetDetails) {
+  Fixture f;
+  f.world.update({0, 0, 0});
+  // Por sector: 1 suelo + 4 líneas viales + 2 por parcela ocupada (>= 5).
+  EXPECT_TRUE(f.world.objectCount() >= 45u);
+  // La paleta tiene fachadas distintas entre sí.
+  const gta67::world::WorldPalette& pal = f.world.palette();
+  const auto& a = pal.facade[0].albedo;
+  const auto& b = pal.facade[1].albedo;
+  EXPECT_TRUE(a.x != b.x || a.y != b.y || a.z != b.z);
+}
