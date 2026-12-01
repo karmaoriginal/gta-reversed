@@ -62,7 +62,10 @@ jobs:
           {
             if [ -f "$APK" ]; then
               echo "gta67-android OK: app-debug.apk $(stat -c%s "$APK") bytes."
-              find gta67/android/app/build -name "libgta67.so" -exec ls -la {} \;
+              echo "Contenido del APK (unzip -l):"
+              echo '```'
+              unzip -l "$APK"
+              echo '```'
             else
               echo "gta67-android FAIL: no APK."
               echo '```'
