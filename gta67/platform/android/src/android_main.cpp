@@ -154,9 +154,10 @@ void android_main(android_app* app) {
     g.input->poll(pad, pad2, sys);
     g.game->frame(dt, pad);
     if (++frame % 300 == 0) {
-      GTA67_LOG_INFO("android: frame %llu t=%.1fs money=%d wanted=%d", frame,
+      const auto ds = g.game->drawStats();
+      GTA67_LOG_INFO("android: frame %llu t=%.1fs money=%d wanted=%d draws=%u culled=%u", frame,
                      g.game->stats().playtime, g.game->stats().money,
-                     g.game->wanted().level());
+                     g.game->wanted().level(), ds.draws, ds.culled);
     }
   }
 

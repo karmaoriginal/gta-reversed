@@ -210,8 +210,11 @@ bool GlesDevice::ensurePrograms() {
   glGenBuffers(1, &vbo_);
   glGenBuffers(1, &ibo_);
   glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
+  // OJO: ELEMENT_ARRAY_BUFFER es estado del VAO: hay que atarlo con cada
+  // VAO enlazado (antes se ataba al VAO 0 por defecto y los primeros draws
+  // de cada modo fallaban).
   glBindVertexArray(vaoLit_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
   glEnableVertexAttribArray(0);
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void*>(0));
   glEnableVertexAttribArray(1);
@@ -220,6 +223,7 @@ bool GlesDevice::ensurePrograms() {
   glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void*>(24));
   // VAO unlit: pos(0) 3f + uv(2) 2f + color(3) 4ub, stride 24.
   glBindVertexArray(vaoUnlit_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
   glEnableVertexAttribArray(0);
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 24, reinterpret_cast<void*>(0));
   glEnableVertexAttribArray(2);
@@ -242,6 +246,7 @@ bool GlesDevice::ensurePrograms() {
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   programsReady_ = true;
   frameDirty_ = true;
+  GTA67_LOG_INFO("gles: programs ready (lit=%u unlit=%u)", programLit_, programUnlit_);
   return true;
 }
 
@@ -418,6 +423,16 @@ void GlesDevice::beginFrame() {
 
 void GlesDevice::endFrame() {
   if (!initialized_ || surface_ == EGL_NO_SURFACE) return;
+  // Diagnóstico fail-visible: sin logcat a mano, el color delata la etapa.
+  // Rojo = los programas no compilaron/enlazaron (draws en no-op).
+  // Magenta = frame sin draws aceptados por el backend.
+  if (!programsReady_) {
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+  } else if (stats_.drawCalls == 0) {
+    glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+  }
   eglSwapBuffers(display_, surface_);
 }
 
