@@ -14,6 +14,7 @@
 #error "gles_device.h solo compila en Android (NDK) o con GTA67_HOST_GLES_CHECK"
 #endif
 
+#include <string>
 #include <unordered_map>
 
 #include "gta67/hal/hal.h"
@@ -64,9 +65,11 @@ class GlesDevice : public hal::IGraphicsDevice {
   void destroySurface();
   bool ensurePrograms();
   void bindBlock(GLuint program, const char* name, GLuint binding);
-  GLuint compileShader(GLenum type, const char* src);
-  GLuint linkProgram(GLuint vs, GLuint fs);
+  GLuint compileShader(GLenum type, const char* src, const char* tag, std::string* diag);
+  GLuint linkProgram(GLuint vs, GLuint fs, const char* tag, std::string* diag);
   void uploadFrameUbos();
+  // Franja de texto con el fallo de shader (solo si unlit vive y hubo fallo).
+  void drawDiagOverlay();
 
   ANativeWindow* window_ = nullptr;
   EGLDisplay display_ = EGL_NO_DISPLAY;
@@ -81,6 +84,8 @@ class GlesDevice : public hal::IGraphicsDevice {
   GLint uAlbedo_ = -1, uEmissive_ = -1, uPbr_ = -1, uAlbTex_ = -1, uHasAlb_ = -1;  // lit
   hal::FrameState frame_;
   bool frameDirty_ = true;
+  std::string diagText_;  // primer fallo de shader (se pinta si unlit vive)
+  hal::TextureId diagTex_ = hal::kInvalidTexture;
   std::uint32_t width_ = 0, height_ = 0;
   std::unordered_map<hal::TextureId, GLuint> textures_;
   hal::TextureId nextTex_ = 1;

@@ -14,6 +14,7 @@
 #include "gta67/core/log.h"
 #include "gta67/gfx/shaders.h"
 #include "gta67/gfx/uniform_pack.h"
+#include "gta67/ui/font.h"
 
 namespace gta67 {
 namespace platform {
@@ -106,9 +107,13 @@ void GlesDevice::destroySurface() {
   surface_ = EGL_NO_SURFACE;
 }
 
-GLuint GlesDevice::compileShader(GLenum type, const char* src) {
+GLuint GlesDevice::compileShader(GLenum type, const char* src, const char* tag,
+                                  std::string* diag) {
+  // Salta blancos iniciales: #version queda en el byte 0 (drivers estrictos).
+  const char* p = src;
+  while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') ++p;
   const GLuint sh = glCreateShader(type);
-  glShaderSource(sh, 1, &src, nullptr);
+  glShaderSource(sh, 1, &p, nullptr);
   glCompileShader(sh);
   GLint ok = 0;
   glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
@@ -117,14 +122,15 @@ GLuint GlesDevice::compileShader(GLenum type, const char* src) {
     glGetShaderiv(sh, GL_INFO_LOG_LENGTH, &len);
     std::string log(len > 0 ? static_cast<std::size_t>(len) : 1, '\0');
     glGetShaderInfoLog(sh, len, nullptr, log.data());
-    GTA67_LOG_ERROR("gles: shader compile: %s", log.c_str());
+    GTA67_LOG_ERROR("gles: %s compile: %s", tag, log.c_str());
+    if (diag && diag->empty()) *diag = std::string(tag) + " COMPILE FAIL: " + log;
     glDeleteShader(sh);
     return 0;
   }
   return sh;
 }
 
-GLuint GlesDevice::linkProgram(GLuint vs, GLuint fs) {
+GLuint GlesDevice::linkProgram(GLuint vs, GLuint fs, const char* tag, std::string* diag) {
   const GLuint p = glCreateProgram();
   glAttachShader(p, vs);
   glAttachShader(p, fs);
@@ -138,7 +144,8 @@ GLuint GlesDevice::linkProgram(GLuint vs, GLuint fs) {
     glGetProgramiv(p, GL_INFO_LOG_LENGTH, &len);
     std::string log(len > 0 ? static_cast<std::size_t>(len) : 1, '\0');
     glGetProgramInfoLog(p, len, nullptr, log.data());
-    GTA67_LOG_ERROR("gles: link: %s", log.c_str());
+    GTA67_LOG_ERROR("gles: %s link: %s", tag, log.c_str());
+    if (diag && diag->empty()) *diag = std::string(tag) + " LINK FAIL: " + log;
     glDeleteProgram(p);
     return 0;
   }
@@ -152,44 +159,56 @@ void GlesDevice::bindBlock(GLuint program, const char* name, GLuint binding) {
 
 bool GlesDevice::ensurePrograms() {
   if (programsReady_) return true;
-  const std::string litVs = gfx::meshVertSource();
-  const std::string litFs = gfx::pbrFragSource();
-  const GLuint litV = compileShader(GL_VERTEX_SHADER, litVs.c_str());
-  const GLuint litF = compileShader(GL_FRAGMENT_SHADER, litFs.c_str());
-  const std::string unlVs = gfx::unlitVertSource();
-  const std::string unlFs = gfx::unlitFragSource();
-  const GLuint unlV = compileShader(GL_VERTEX_SHADER, unlVs.c_str());
-  const GLuint unlF = compileShader(GL_FRAGMENT_SHADER, unlFs.c_str());
-  if (!litV || !litF || !unlV || !unlF) {
-    for (GLuint s : {litV, litF, unlV, unlF})
-      if (s) glDeleteShader(s);
-    setLastError(kErrGraphics + 16, "gles: shader compile failed");
-    return false;
+  // Lit y unlit son INDEPENDIENTES: si uno falla, el otro sigue renderizando
+  // con fallback cruzado en drawIndexed (ver abajo). diagText_ guarda el
+  // primer fallo para pintarlo en pantalla si unlit vive.
+  std::string diag;
+  {
+    const std::string vs = gfx::meshVertSource();
+    const std::string fs = gfx::pbrFragSource();
+    const GLuint v = compileShader(GL_VERTEX_SHADER, vs.c_str(), "LIT-VS", &diag);
+    const GLuint f = compileShader(GL_FRAGMENT_SHADER, fs.c_str(), "LIT-FS", &diag);
+    if (v && f) {
+      programLit_ = linkProgram(v, f, "LIT", &diag);  // consume v/f siempre
+    } else {
+      if (v) glDeleteShader(v);
+      if (f) glDeleteShader(f);
+    }
   }
-  programLit_ = linkProgram(litV, litF);
-  programUnlit_ = linkProgram(unlV, unlF);
-  if (!programLit_ || !programUnlit_) {
-    for (GLuint p : {programLit_, programUnlit_})
-      if (p) glDeleteProgram(p);
-    programLit_ = programUnlit_ = 0;
-    setLastError(kErrGraphics + 17, "gles: link failed");
+  {
+    const std::string vs = gfx::unlitVertSource();
+    const std::string fs = gfx::unlitFragSource();
+    const GLuint v = compileShader(GL_VERTEX_SHADER, vs.c_str(), "UNLIT-VS", &diag);
+    const GLuint f = compileShader(GL_FRAGMENT_SHADER, fs.c_str(), "UNLIT-FS", &diag);
+    if (v && f) {
+      programUnlit_ = linkProgram(v, f, "UNLIT", &diag);  // consume v/f siempre
+    } else {
+      if (v) glDeleteShader(v);
+      if (f) glDeleteShader(f);
+    }
+  }
+  if (!programLit_ && !programUnlit_) {
+    setLastError(kErrGraphics + 16, "gles: no usable program");
     return false;
   }
   // Bindings fijos (uniform_pack.h): Frame=0, Points=1, Object=2.
-  bindBlock(programLit_, "Frame", 0);
-  bindBlock(programLit_, "Points", 1);
-  bindBlock(programLit_, "Object", 2);
-  bindBlock(programUnlit_, "Frame", 0);
-
-  uAlbedo_ = glGetUniformLocation(programLit_, "uAlbedo");
-  uEmissive_ = glGetUniformLocation(programLit_, "uEmissive");
-  uPbr_ = glGetUniformLocation(programLit_, "uPbr");
-  uAlbTex_ = glGetUniformLocation(programLit_, "uAlbedoTex");
-  uHasAlb_ = glGetUniformLocation(programLit_, "uHasAlbedoTex");
-  uMvp_ = glGetUniformLocation(programUnlit_, "uModel");
-  uTex_ = glGetUniformLocation(programUnlit_, "uTex");
-  uTint_ = glGetUniformLocation(programUnlit_, "uTint");
-  uHasTex_ = glGetUniformLocation(programUnlit_, "uHasTex");
+  if (programLit_) {
+    bindBlock(programLit_, "Frame", 0);
+    bindBlock(programLit_, "Points", 1);
+    bindBlock(programLit_, "Object", 2);
+    uAlbedo_ = glGetUniformLocation(programLit_, "uAlbedo");
+    uEmissive_ = glGetUniformLocation(programLit_, "uEmissive");
+    uPbr_ = glGetUniformLocation(programLit_, "uPbr");
+    uAlbTex_ = glGetUniformLocation(programLit_, "uAlbedoTex");
+    uHasAlb_ = glGetUniformLocation(programLit_, "uHasAlbedoTex");
+  }
+  if (programUnlit_) {
+    bindBlock(programUnlit_, "Frame", 0);
+    uMvp_ = glGetUniformLocation(programUnlit_, "uModel");
+    uTex_ = glGetUniformLocation(programUnlit_, "uTex");
+    uTint_ = glGetUniformLocation(programUnlit_, "uTint");
+    uHasTex_ = glGetUniformLocation(programUnlit_, "uHasTex");
+  }
 
   glGenBuffers(1, &frameUbo_);
   glBindBuffer(GL_UNIFORM_BUFFER, frameUbo_);
@@ -246,7 +265,9 @@ bool GlesDevice::ensurePrograms() {
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   programsReady_ = true;
   frameDirty_ = true;
-  GTA67_LOG_INFO("gles: programs ready (lit=%u unlit=%u)", programLit_, programUnlit_);
+  diagText_ = diag;
+  GTA67_LOG_INFO("gles: programs ready (lit=%u unlit=%u)%s", programLit_, programUnlit_,
+                 diag.empty() ? "" : " PARTIAL");
   return true;
 }
 
@@ -310,10 +331,25 @@ void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const 
     return;
   }
   const std::size_t verts = positions3.size() / 3;
-  const bool lit = mode == hal::DrawMode::Lit;
-  if (lit && normals3.size() != positions3.size()) {
-    setLastError(kErrGraphics + 6, "drawIndexed: lit requires normals");
-    return;
+  // Fallback cruzado: cada draw usa su programa si vive, si no el otro.
+  // (Lit->unlit pierde PBR pero conserva color por vertice; unlit->lit
+  // sintetiza normales +Z y usa el albedo del material.)
+  const bool wantLit = mode == hal::DrawMode::Lit;
+  const bool useLit = wantLit ? (programLit_ != 0) : (programUnlit_ == 0 && programLit_ != 0);
+  if (useLit ? (programLit_ == 0) : (programUnlit_ == 0)) return;
+  std::vector<float> synthNormals;
+  std::span<const float> normals = normals3;
+  if (useLit) {
+    if (wantLit) {
+      if (normals3.size() != positions3.size()) {
+        setLastError(kErrGraphics + 6, "drawIndexed: lit requires normals");
+        return;
+      }
+    } else {
+      synthNormals.assign(positions3.size(), 0.0f);
+      for (std::size_t i = 2; i < synthNormals.size(); i += 3) synthNormals[i] = 1.0f;
+      normals = synthNormals;
+    }
   }
   for (auto i : indices) {
     if (i >= verts) {
@@ -336,7 +372,7 @@ void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const 
 
   // model = inv(viewProj) * MVP (inversa testeada en host, math::Inverse).
   const math::Mat4f model = math::Mat4f::inverse(frame_.viewProj) * mvp;
-  if (lit) {
+  if (useLit) {
     std::uint8_t obj[gfx::kObjectUboSize]{};
     gfx::packObjectUbo(model, obj);
     glBindBuffer(GL_UNIFORM_BUFFER, objectUbo_);
@@ -348,7 +384,7 @@ void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const 
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                static_cast<GLsizeiptr>(indices.size() * sizeof(std::uint32_t)), indices.data(),
                GL_DYNAMIC_DRAW);
-  if (lit) {
+  if (useLit) {
     // Intercala pos/normal/uv -> VBO (stride 32).
     std::vector<std::uint8_t> packed(verts * 32);
     for (std::size_t v = 0; v < verts; ++v) {
@@ -356,9 +392,9 @@ void GlesDevice::drawIndexed(std::span<const float> positions3, std::span<const 
       f[0] = positions3[v * 3 + 0];
       f[1] = positions3[v * 3 + 1];
       f[2] = positions3[v * 3 + 2];
-      f[3] = normals3[v * 3 + 0];
-      f[4] = normals3[v * 3 + 1];
-      f[5] = normals3[v * 3 + 2];
+      f[3] = normals[v * 3 + 0];
+      f[4] = normals[v * 3 + 1];
+      f[5] = normals[v * 3 + 2];
       f[6] = uvs[v * 2 + 0];
       f[7] = uvs[v * 2 + 1];
     }
@@ -424,16 +460,94 @@ void GlesDevice::beginFrame() {
 void GlesDevice::endFrame() {
   if (!initialized_ || surface_ == EGL_NO_SURFACE) return;
   // Diagnóstico fail-visible: sin logcat a mano, el color delata la etapa.
-  // Rojo = los programas no compilaron/enlazaron (draws en no-op).
+  // Rojo = NINGÚN programa sirve (draws en no-op).
   // Magenta = frame sin draws aceptados por el backend.
+  // Si unlit vive pero hubo un fallo, se pinta el log encima (ver overlay).
   if (!programsReady_) {
     glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
   } else if (stats_.drawCalls == 0) {
     glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+  } else if (!diagText_.empty() && programUnlit_ != 0) {
+    drawDiagOverlay();
   }
   eglSwapBuffers(display_, surface_);
+}
+
+void GlesDevice::drawDiagOverlay() {
+  // Rasteriza diagText_ una sola vez (42x8 celdas de 6x8 px, fuente 5x7).
+  if (diagTex_ == hal::kInvalidTexture) {
+    constexpr int kCols = 42, kRows = 8, kCw = 6, kCh = 8;
+    std::vector<std::string> lines{""};
+    for (char c : diagText_) {
+      if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+      if (c == '\t') c = ' ';
+      if (c == '\n' || c == '\r') {
+        if (lines.size() < static_cast<std::size_t>(kRows)) lines.emplace_back();
+        continue;
+      }
+      if (static_cast<unsigned char>(c) < 32) continue;
+      if (lines.back().size() >= static_cast<std::size_t>(kCols)) {
+        if (lines.size() >= static_cast<std::size_t>(kRows)) break;
+        lines.emplace_back();
+      }
+      lines.back().push_back(c);
+    }
+    const int w = kCols * kCw, h = kRows * kCh;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w * h * 4), 0);
+    for (std::size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;  // fondo opaco
+    for (std::size_t r = 0; r < lines.size(); ++r) {
+      for (std::size_t c = 0; c < lines[r].size(); ++c) {
+        const ui::Glyph* g = ui::findGlyph(lines[r][c]);
+        for (int gy = 0; gy < ui::kGlyphH; ++gy)
+          for (int gx = 0; gx < ui::kGlyphW; ++gx) {
+            if (g->rows[gy][gx] != '#') continue;
+            const int px = static_cast<int>(c) * kCw + gx;
+            const int py = static_cast<int>(r) * kCh + gy;
+            std::uint8_t* d = rgba.data() + static_cast<std::size_t>(py * w + px) * 4;
+            d[0] = d[1] = d[2] = 255;
+          }
+      }
+    }
+    diagTex_ = createTexture2D(static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h),
+                               hal::TextureFormat::Rgba8, rgba);
+    if (diagTex_ == hal::kInvalidTexture) return;
+  }
+  const auto it = textures_.find(diagTex_);
+  if (it == textures_.end()) return;
+  // Quad NDC (franja superior) con uModel = inv(VP): clip = pos directo.
+  static const float kPos[12] = {-0.95f, 0.35f, 0.0f, 0.95f,  0.35f, 0.0f,
+                                 0.95f,  0.95f, 0.0f, -0.95f, 0.95f, 0.0f};
+  static const float kUv[8] = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+  static const std::uint32_t kIdx[6] = {0, 1, 2, 0, 2, 3};
+  std::uint8_t packed[4 * 24];
+  for (int v = 0; v < 4; ++v) {
+    float* f = reinterpret_cast<float*>(packed + v * 24);
+    f[0] = kPos[v * 3 + 0];
+    f[1] = kPos[v * 3 + 1];
+    f[2] = kPos[v * 3 + 2];
+    f[3] = kUv[v * 2 + 0];
+    f[4] = kUv[v * 2 + 1];
+    packed[v * 24 + 20] = packed[v * 24 + 21] = packed[v * 24 + 22] = packed[v * 24 + 23] = 255;
+  }
+  glUseProgram(programUnlit_);
+  glBindVertexArray(vaoUnlit_);
+  glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(packed), packed, GL_DYNAMIC_DRAW);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(kIdx), kIdx, GL_DYNAMIC_DRAW);
+  const math::Mat4f invVp = math::Mat4f::inverse(frame_.viewProj);
+  glUniformMatrix4fv(uMvp_, 1, GL_TRUE, invVp.m);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, it->second);
+  glUniform1i(uTex_, 0);
+  glUniform1i(uHasTex_, 1);
+  glUniform4f(uTint_, 1.0f, 1.0f, 1.0f, 1.0f);
+  glDisable(GL_DEPTH_TEST);  // el overlay siempre encima
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
+  glEnable(GL_DEPTH_TEST);
+  stats_.drawCalls++;
 }
 
 void GlesDevice::shutdown() {
@@ -459,6 +573,8 @@ void GlesDevice::shutdown() {
   context_ = EGL_NO_CONTEXT;
   programLit_ = programUnlit_ = vaoLit_ = vaoUnlit_ = vbo_ = ibo_ = 0;
   frameUbo_ = pointsUbo_ = objectUbo_ = whiteTex_ = 0;
+  diagTex_ = hal::kInvalidTexture;
+  diagText_.clear();
   initialized_ = false;
   contextReady_ = false;
   programsReady_ = false;
